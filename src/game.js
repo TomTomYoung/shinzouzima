@@ -14,6 +14,7 @@ const Game=(()=>{
    menu:'M3 6h18M3 12h18M3 18h18',close:'M5 5l14 14M5 19 19 5',
    back:'M14.5 5l-7 7 7 7',next:'M9.5 5l7 7-7 7',
    play:'M7 4.5v15l12-7.5Z',pause:'M8 5v14m8-14v14',stop:'M6 6h12v12H6z',
+   fast:'M3 5v14l9-7zM12 5v14l9-7z',
    explore:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM16 8l-2 6-6 2 2-6Z',
    visits:'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16',
    shelf:'M3 4v16M7 4v16M11 4v16M15 5l6 14M3 8h8M3 16h8',
@@ -39,6 +40,8 @@ const Game=(()=>{
  }
  let opts={scale:1,vol:0,still:false,speed:1,...get('options')};
  let s=Book.fresh(),cover=true,base=null,auto=false,timer=0,lastStep=-1000,toastTimer;
+ const fastInterval=100;
+ let fast='',fastAt=0,ctrlAt=0,pressing=false;
  let currentBg=0,previousTick=0,phase=0,dir=0,walk=null,keys=new Set(),near=-1;
  const page=()=>Book.pages[s.pos], zone=()=>SCENES[s.active], prog=()=>s.progress[s.active], isMap=()=>!!Art.maps[s.active], valid=()=>Book.valid(get('auto'));
  function message(txt){
@@ -51,9 +54,11 @@ const Game=(()=>{
    if(unavailable)message('保存領域を使えません。閉じる前に記録を書き出してください。')
  }
  function pause(){
-   clearTimeout(timer);auto=false;keys.clear();walk=null;
+   clearTimeout(timer);auto=false;fast='';ctrlAt=0;keys.clear();walk=null;
    const button=$('[data-action="auto"].playing');
    if(button){button.innerHTML=autoLabel();button.classList.remove('playing')}
+   const skip=$('[data-action="fast"].playing');
+   if(skip){skip.innerHTML=fastLabel();skip.classList.remove('playing');skip.title=fastTitle()}
  }
  function dialog(title,body,wide=false){
    pause();if(previewing)Sound.stop();modal.className=wide?'wide':'';
@@ -69,7 +74,8 @@ const Game=(()=>{
    if(data)artGroups[group]=JSON.parse(data.textContent)
  }
  function asset(group,key){
-   return artGroups[group]?.[key]||'art/'+group+'/'+key+'.webp'
+   const revised=group==='expressions'&&(key==='yuma'||key==='yuma_window');
+   return artGroups[group]?.[key]||'art/'+group+'/'+key+'.webp'+(revised?'?v=1.6.0':'')
  }
  let actors=[],faces={};
  function loadArt(){
@@ -110,16 +116,20 @@ const Game=(()=>{
     (has?btn('resume','つづきから <small>第'+Book.pages[last.pos].c+'章</small>'+arrow,'go'):'')+
     btn('new','はじめから'+arrow,has?'':'go')+btn('shelf','章から読む'+arrow)+
     '</div><div class="minor">'+btn('load',label('load','読込'),'flat')+btn('help',label('help','遊び方'),'flat')+btn('settings',label('settings','設定'),'flat')+'</div>'+
-    '<small class="edition">ゲーム版 1.5.0　／　原作 第十一版</small></div>'
+    '<small class="edition">ゲーム版 1.6.0　／　原作 第十一版</small></div>'
  }
  const autoLabel=()=>auto?label('pause','停止'):label('play','自動');
+ const fastLabel=()=>fast?label('pause','停止'):label('fast','早送り');
+ const fastTitle=()=>fast?'早送りを停止':'早送り（Ctrl 長押しでも操作できます）';
  function header(){
    const f=page(),e=zone();
    const day=f.c===2||f.c===18?'回想':f.c===43&&f.p>=93&&f.p<=95?'後日':Book.weekday(f.c);
    const position=e?'':'<small class="folio" aria-label="第'+f.p+'段落、全'+STORY[f.c].length+'段落">'+
      f.p+' <i>/</i> '+STORY[f.c].length+'</small>';
    const reading=e?'':btn('back',label('back','戻る'),'',s.pos===0)+
-     btn('auto',autoLabel(),auto?'playing':'')+nav('history','history','履歴');
+     btn('auto',autoLabel(),auto?'playing':'')+
+     '<button type="button" data-action="fast" title="'+fastTitle()+'" class="'+(fast?'playing':'')+'" '+
+     (s.pos===Book.pages.length-1?'disabled':'')+'>'+fastLabel()+'</button>'+nav('history','history','履歴');
    return '<header><div class="meta">'+icon(e?'explore':'island')+
      '<b>'+(base?'再訪':e?e.kind:'第'+f.c+'章')+'</b><span>'+esc(e?e.place:day)+'</span>'+position+'</div>'+
      '<div class="bar">'+reading+nav('notes','notes','手帳')+
@@ -235,6 +245,23 @@ const Game=(()=>{
    pause();
    if(s.active){prog().panel?endPanel():leave(false);return}
    if(Book.step(s,-1))render(true)
+ }
+ function canFast(){
+   return !cover&&!s.active&&!modal.open&&!document.hidden&&s.pos<Book.pages.length-1
+ }
+ function beginFast(mode){
+   if(!canFast())return;
+   pause();Sound.stop();fast=mode;fastAt=performance.now()+fastInterval;
+   render()
+ }
+ function fastStep(ts){
+   if(!canFast()){pause();return}
+   const chapter=page().c;
+   // 1回に1画面だけ進める。処理が遅れた分をまとめて飛ばさない。
+   Book.step(s);
+   if(page().gate||page().c!==chapter||s.pos===Book.pages.length-1)pause();
+   fastAt=ts+fastInterval;
+   render()
  }
  function forward(){
    const now=performance.now();
@@ -387,7 +414,7 @@ const Game=(()=>{
     '<p class="prompt">「履歴」で効果音を聞き直せます。消音中は選んだ音だけが鳴ります。</p>'+btn('close','決定','go'))
  }
  function help(){
-   dialog('遊び方','<h3>物語を読む</h3><p>本文か右下の矢印を押します。Enter、空白、右矢印でも進みます。左矢印で戻り、H で履歴、N で手帳、Esc でメニュー。図を押すと拡大できます。</p><h3>音を聞く</h3><p>「履歴」を開き、本文の下にある波形を押すと、その場面の音だけが鳴ります。「音の履歴」では、ここまでの効果音を聞き比べたり、音の順序を文字で確かめたりできます。</p><h3>この辺を見る</h3><p>場面の切れ目でボタンが出ます。寄り道は自由です。「話を進める」で次の本文へ。通り過ぎた場面はメニューから再訪できます。自動送りは探索に寄らず進みます。</p><h3>島を歩く</h3><p>人、印、地面を押すか、矢印または WASD で移動。近づいて決定すると話したり調べたりできます。「近くのもの」でも同じ対象を選べます。写真の照合や見回しでは、見たい物の名前を直接選んでください。</p><h3>話題</h3><p>調べた物を覚えておいて、同じ人にもう一度話しかけてみてください。順番で返事が変わることがあります。記録は端末のブラウザに自動保存します。</p><h3>心臓島の殺人</h3><p>小説第11版に基づくゲーム版。殺人や死に関する描写があります。</p>')
+   dialog('遊び方','<h3>物語を読む</h3><p>本文か右下の矢印を押します。Enter、空白、右矢印でも進みます。左矢印で戻り、H で履歴、N で手帳、Esc でメニュー。図を押すと拡大できます。</p><h3>早送り</h3><p>上の「早送り」を押すか、Ctrl キーを押し続けます。「停止」か本文を押すと止まります。Ctrl キーの場合は指を離してください。探索の入口、次の章の冒頭、最後の画面で自動的に止まります。</p><h3>音を聞く</h3><p>「履歴」を開き、本文の下にある波形を押すと、その場面の音だけが鳴ります。「音の履歴」では、ここまでの効果音を聞き比べたり、音の順序を文字で確かめたりできます。</p><h3>この辺を見る</h3><p>場面の切れ目でボタンが出ます。寄り道は自由です。「話を進める」で次の本文へ。通り過ぎた場面はメニューから再訪できます。自動送りは探索に寄らず進みます。</p><h3>島を歩く</h3><p>人、印、地面を押すか、矢印または WASD で移動。近づいて決定すると話したり調べたりできます。「近くのもの」でも同じ対象を選べます。写真の照合や見回しでは、見たい物の名前を直接選んでください。</p><h3>話題</h3><p>調べた物を覚えておいて、同じ人にもう一度話しかけてみてください。順番で返事が変わることがあります。記録は端末のブラウザに自動保存します。</p><h3>心臓島の殺人</h3><p>小説第11版に基づくゲーム版。殺人や死に関する描写があります。</p>')
  }
  function backup(){if(valid())put('before',get('auto'))}
  function vol(v){
@@ -396,6 +423,11 @@ const Game=(()=>{
  }
  function act(key){
    const [k,v,kind]=key.split(':'),i=Number(v);
+   ctrlAt=0;
+   if(fast){
+     pause();
+     if(k==='next'||k==='fast')return
+   }
    if(k!=='auto'&&auto)pause();
    switch(k){
      case 'new':backup();dismiss();start(Book.fresh());break;
@@ -409,6 +441,7 @@ const Game=(()=>{
      case 'next':forward();break;
      case 'back':backward();break;
      case 'auto':auto=!auto;render();break;
+     case 'fast':beginFast('button');break;
      case 'volume':vol(opts.vol?0:(opts.lastVolume||.45));render();break;
      case 'listen':listen(v);break;
      case 'sounds':history(0);break;
@@ -492,6 +525,8 @@ const Game=(()=>{
    }
  }
  function loop(ts){
+   if(ctrlAt&&ts>=ctrlAt){ctrlAt=0;beginFast('key')}
+   if(fast&&!pressing&&ts>=fastAt)fastStep(ts);
    if(ts-previousTick>=32&&!document.hidden){
      const dt=Math.min(.08,(ts-previousTick)/1000);previousTick=ts;
      if(isMap()&&!cover)move(dt);
@@ -510,12 +545,24 @@ const Game=(()=>{
    const x=Math.max(47,Math.min(s.active===2?393:464,u)),y=Math.max(124,Math.min(237,v));
    if(opts.still){Book.track(s,x,y);render()}else walk={x,y}
  });
+ // タップの途中でボタンを含む画面を差し替えると click が届かない。
+ document.addEventListener('pointerdown',()=>{ctrlAt=0;pressing=true});
+ function releasePointer(){pressing=false;if(fast)fastAt=performance.now()+fastInterval}
+ document.addEventListener('pointerup',releasePointer);
+ document.addEventListener('pointercancel',releasePointer);
  document.addEventListener('click',event=>{
    const target=event.target.closest('[data-action]');if(target&&!target.disabled)act(target.dataset.action)
  });
  document.addEventListener('keydown',e=>{
+   if(e.key==='Control'){
+     if(!e.repeat&&!e.isComposing&&!e.altKey&&!e.metaKey&&!e.shiftKey&&!fast&&canFast())ctrlAt=performance.now()+300;
+     return
+   }
+   ctrlAt=0;
+   if(fast==='key')pause();
    if(e.isComposing||e.altKey||e.ctrlKey||e.metaKey||modal.open)return;
    const k=e.key.toLowerCase();
+   if(fast&&k==='escape'){e.preventDefault();pause();return}
    if(k==='escape'){e.preventDefault();if(s.active&&!cover)backward();else if(!cover)menu();return}
    if(cover)return;
    if(k==='n'){notes();return}if(k==='h'){history();return}
@@ -532,9 +579,12 @@ const Game=(()=>{
    else if(prog().panel.type==='talk'&&!prog().panel.turn)act('reply');
    else act('endpanel')
  });
- document.addEventListener('keyup',e=>{keys.delete(e.key.toLowerCase());if(isMap()&&!cover)save()});
+ document.addEventListener('keyup',e=>{
+   if(e.key==='Control'){ctrlAt=0;if(fast==='key')pause()}
+   keys.delete(e.key.toLowerCase());if(isMap()&&!cover)save()
+ });
  window.addEventListener('resize',()=>{if(!cover&&page().c===48)paint(performance.now()/1000)});
- window.addEventListener('blur',()=>{keys.clear();save()});
+ window.addEventListener('blur',()=>{pressing=false;ctrlAt=0;if(fast)pause();keys.clear();save()});
  window.addEventListener('pagehide',save);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();save();Sound.stop()}else render()});
  modal.addEventListener('cancel',e=>{e.preventDefault();act('close')});
@@ -551,7 +601,7 @@ const Game=(()=>{
      const state=JSON.parse(await file.text());
      if(!Book.valid(state))throw Error();
      backup();dismiss();start(state)
-   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0〜1.5で書き出したJSONを選んでください。')}
+   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0〜1.6で書き出したJSONを選んでください。')}
  });
  // 初回表示と演出停止時にも、読み込みが終わったシートを反映する。
  for(const key of ['steps','island','shore']){
