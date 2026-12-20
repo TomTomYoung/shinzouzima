@@ -13,7 +13,13 @@ function run(){
   });
   const nodes=Object.fromEntries(['screen','stage','scenery','targets','modal','mapinfo','notice','memo'].map(k=>[k,element()]));
   nodes.world=canvas(512,288);nodes.world.addEventListener=()=>{};
-  const document={getElementById:k=>nodes[k]||null,documentElement:element(),querySelector:()=>element(),
+  const players=new Map();
+  const select=selector=>{
+    if(!selector.includes('listen:'))return element();
+    if(!players.has(selector))players.set(selector,{...element(),getAttribute(k){return this[k]},setAttribute(k,v){this[k]=v}});
+    return players.get(selector)
+  };
+  const document={getElementById:k=>nodes[k]||null,documentElement:element(),querySelector:select,
     createElement:k=>k==='canvas'?canvas(512,288):element(),addEventListener(k,h){handlers[k]=h}};
   const env=vm.createContext({document,window:element(),performance:{now:()=>time},localStorage:{
     setItem:(k,v)=>store[k]=v,getItem:k=>store[k]||null
@@ -87,3 +93,86 @@ test('paper experiments, all cue references and 52 background definitions draw w
  vm.runInContext('for(let i=0;i<=51;i++) Art.draw(document.getElementById("world"),i,1,120,.5,0);for(let s of SCENES.slice(1)) for(let p of s.people) Art.icon(document.createElement("canvas"),p.name,s.id);',env)
 });
 
+// Check Web Audio scheduling and routing without requiring a sound card.
+function audio(env){
+  const sources=[];
+  const parameter={setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}};
+  const node=()=>({
+    connect(dest){this.dest=dest},disconnect(){this.dest=null},
+    start(time){this.time=time;sources.push(this)},stop(end){this.end=end},
+    frequency:parameter,gain:{...parameter,value:1}
+  });
+  env.window.AudioContext=class{
+    currentTime=0;sampleRate=8000;destination={};state='running';
+    createGain=node;createOscillator=node;createBufferSource=node;
+    resume(){return Promise.resolve()}
+    createBuffer(channels,n){return {getChannelData(){return new Float32Array(n)}}}
+  };
+  return sources
+}
+test('a can opens in the story, replay is inline and optional, history stops at the current paragraph',()=>{
+  const {step,env,state,text,click}=run(),sources=audio(env);
+  step('new');
+  for(let i=0;i<8;i++)step('next');
+  step('history');assert.doesNotMatch(text(),/listen:|音の履歴/);
+  step('close','next');
+  const before=state();
+  assert.match(text(),/右の缶/);
+  assert.doesNotMatch(text(),/もう一度|地の文|class="cue"/);
+  assert.match(text(),/<footer>.*listen:1\.10.*<\/footer>/);
+  assert.equal(sources.length,0);
+  step('listen:1.10');
+  assert.equal(sources.length,1);
+  assert.ok(Math.abs(sources[0].end-.21)<1e-6);
+  const route=sources[0].dest.dest;
+  assert.ok(route.gain.value>0&&route.gain.value<.5);
+  sources[0].onended();assert.equal(route.dest,null);
+  step('history','sounds');
+  assert.match(text(),/プシュッ。缶が開いた。/);
+  assert.doesNotMatch(text(),/listen:3\.42|四つ目の音/);
+  click('listen:3.42',true);assert.equal(sources.length,1);
+  step('listen:1.10','close');
+  assert.equal(sources[1].dest.dest.dest,null);
+  assert.deepEqual(state(),before);assert.match(text(),/音なし/);
+  step('back','next');assert.equal(sources.length,2);
+  step('volume','back','next');assert.equal(sources.length,3);
+  assert.match(text(),/聞き直す/);
+  step('listen:1.10','next');assert.equal(sources[3].dest.dest.dest,null)
+});
+test('all cues have the same controls, the twelve second gap survives preview, stopping is local',()=>{
+  const {env,click,step,text,state}=run(),sources=audio(env);
+  const ids=vm.runInContext('Object.keys(Sound.cues)',env);
+  for(const id of ids){
+    const at=vm.runInContext('Book.parts.get("'+id+'")',env);
+    click('jump:'+at,true);
+    assert.match(text(),/class="flat listen"/);
+    assert.ok(text().includes('data-action="listen:'+id+'"'));
+    step('history','sounds');
+    assert.equal((text().match(/data-action="listen:/g)||[]).length,ids.indexOf(id)+1);
+    step('close')
+  }
+  const before=state();
+  step('history','sounds','listen:9.32');
+  assert.equal(sources[1].time-sources[0].time,12);
+  const last=sources.at(-1);
+  step('listen:19.41');
+  assert.equal(last.dest.dest.dest,null);
+  last.onended(); // The previous sound must not stop the new one.
+  assert.ok(sources.at(-1).dest.dest.dest);
+  const count=sources.length;
+  step('listen:19.41');
+  assert.equal(sources.length,count);assert.equal(sources.at(-1).dest.dest.dest,null);
+  step('close');
+  assert.deepEqual(state(),before)
+});
+test('sound history uses the revisited scene and preview ends before returning to the current day',()=>{
+  const {env,step,state,text,click}=run(),sources=audio(env);
+  click('jump:'+vm.runInContext('Book.parts.get("48.51")',env),true);
+  const before=state();
+  step('menu','visits','replay:1','menu','history','sounds');
+  assert.match(text(),/listen:1\.10/);
+  assert.doesNotMatch(text(),/listen:3\.42|listen:48\.51/);
+  step('listen:1.10','close','leave');assert.equal(sources[0].dest.dest.dest,null);
+  assert.deepEqual(state(),before);
+  step('history','sounds');assert.match(text(),/listen:48\.51/)
+});

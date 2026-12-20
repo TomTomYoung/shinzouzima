@@ -4,7 +4,29 @@ const Game=(()=>{
  const $=s=>document.querySelector(s);
  const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
  const btn=(key,t,c='',disabled=false)=>'<button type="button" class="'+c+'" data-action="'+key+'" '+(disabled?'disabled':'')+'>'+t+'</button>';
- const closeBtn=()=>btn('close','閉じる');
+ const icons={
+   island:'M2 15l5-6 4 3 5-7 6 10M2 18q2-2 5 0t5 0 5 0 5 0M4 21h16',
+   history:'M3 5v5h5M3.2 9.5a9 9 0 1 1 .6 6M12 7v5l3 2',
+   notes:'M6 2.5h14v19H6a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2ZM8 3v18M12 3v8l2.5-2 2.5 2V3',
+   sound:'M3 9h4l5-4v14l-5-4H3zM15.7 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13',
+   mute:'M3 9h4l5-4v14l-5-4H3zM16 10l5 5m0-5-5 5',
+   wave:'M2 10v4m4-7v10m4-14v18m4-13v8m4-11v14m4-9v4',
+   menu:'M3 6h18M3 12h18M3 18h18',close:'M5 5l14 14M5 19 19 5',
+   back:'M14.5 5l-7 7 7 7',next:'M9.5 5l7 7-7 7',
+   play:'M7 4.5v15l12-7.5Z',pause:'M8 5v14m8-14v14',stop:'M6 6h12v12H6z',
+   explore:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM16 8l-2 6-6 2 2-6Z',
+   visits:'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16M15 5v16',
+   shelf:'M3 4v16M7 4v16M11 4v16M15 5l6 14M3 8h8M3 16h8',
+   save:'M6 3h12v18l-6-4-6 4z',load:'M2 18V5h7l2 2h9v4M2 19l3-8h17l-3 8z',
+   settings:'M3 7h4m4 0h10M3 17h10m4 0h4M7 4v6h4V4zM13 14v6h4v-6z',
+   help:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM9 9a3 3 0 1 1 4 2.8q-1 .4-1 2.2M12 17v.3',
+   home:'M2 11l10-8 10 8M5 9v12h14V9M10 21v-7h4v7'
+ };
+ const icon=name=>'<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>';
+ const arrow='<svg class="icon arrow" aria-hidden="true" viewBox="0 0 38 20"><path d="M1 10h35l-9-7M36 10l-9 7"/></svg>';
+ const label=(id,t)=>icon(id)+'<span>'+t+'</span>';
+ const closeBtn=()=>btn('close',label('close','閉じる'),'flat');
+ const nav=(key,id,t)=>'<button type="button" data-action="'+key+'" title="'+t+'" aria-label="'+t+'">'+label(id,t)+'</button>';
  const PREFIX='shinzouzima.1.';
  let memory={},unavailable=false;
  function get(k){
@@ -28,14 +50,18 @@ const Game=(()=>{
    s=st;cover=false;base=null;Sound.set(opts.vol);render();
    if(unavailable)message('保存領域を使えません。閉じる前に記録を書き出してください。')
  }
- function pause(){clearTimeout(timer);auto=false;keys.clear();walk=null}
+ function pause(){
+   clearTimeout(timer);auto=false;keys.clear();walk=null;
+   const button=$('[data-action="auto"].playing');
+   if(button){button.innerHTML=autoLabel();button.classList.remove('playing')}
+ }
  function dialog(title,body,wide=false){
-   pause();modal.className=wide?'wide':'';
+   pause();if(previewing)Sound.stop();modal.className=wide?'wide':'';
    modal.innerHTML='<div class="modal-head"><h2 id="modalTitle">'+title+'</h2>'+closeBtn()+'</div><div class="modal-body">'+body+'</div>';
    if(!modal.open)modal.showModal();
    $('.modal-body').scrollTop=0
  }
- function dismiss(){if(modal.open)modal.close()}
+ function dismiss(){if(previewing)Sound.stop();if(modal.open)modal.close()}
  const scenery=el('scenery');
  const artGroups={};
  for(const group of ['cast','expressions','backdrops']){
@@ -79,38 +105,46 @@ const Game=(()=>{
  }
  function coverScreen(){
    const last=get('auto'),has=Book.valid(last);
-   return '<div id="cover"><div class="stamp"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/><path d="M5 22l8-6 7 4 8-8 8 11M7 26q5-4 11 0t14 0M12 30h15"/></svg>長編推理アドベンチャー</div>'+
-    '<h1>心臓島<em>の</em><br><span>殺人</span></h1><div class="intro">玉麻呂と過ごす、島の五日間。</div><div class="start">'+
-    (has?btn('resume','つづきから <span>第'+Book.pages[last.pos].c+'章　›</span>','go'):'')+
-    btn('new','はじめから <span>›</span>',has?'':'go')+btn('shelf','章から読む <span>›</span>')+
-    '</div><div class="minor">'+btn('load','読込','flat')+btn('help','遊び方','flat')+btn('settings','設定','flat')+'</div>'+
-    '<small class="edition">ゲーム版 1.2　／　原作 第十一版</small></div>'
+   return '<div id="cover"><div class="stamp">'+icon('island')+'長編推理アドベンチャー</div>'+
+    '<h1>心臓島<em>の</em>殺人</h1><div class="intro">玉麻呂と過ごす、島の五日間。</div><div class="start">'+
+    (has?btn('resume','つづきから <small>第'+Book.pages[last.pos].c+'章</small>'+arrow,'go'):'')+
+    btn('new','はじめから'+arrow,has?'':'go')+btn('shelf','章から読む'+arrow)+
+    '</div><div class="minor">'+btn('load',label('load','読込'),'flat')+btn('help',label('help','遊び方'),'flat')+btn('settings',label('settings','設定'),'flat')+'</div>'+
+    '<small class="edition">ゲーム版 1.3　／　原作 第十一版</small></div>'
  }
  function header(){
    const f=page(),e=zone();
-   return '<header><div class="meta"><b>'+(base?'再訪':e?e.kind:'第'+f.c+'章')+'</b><span>'+esc(e?e.place:f.c===2||f.c===18?'回想':f.c===43&&f.p>=93&&f.p<=95?'後日':Book.weekday(f.c))+'</span></div>'+
-    '<div class="bar">'+(e?'':btn('history','履歴'))+btn('notes','手帳')+btn('volume',opts.vol?'音あり':'音なし')+btn('menu','メニュー')+'</div></header>'
+   return '<header><div class="meta">'+icon(e?'explore':'island')+'<b>'+(base?'再訪':e?e.kind:'第'+f.c+'章')+'</b><span>'+esc(e?e.place:f.c===2||f.c===18?'回想':f.c===43&&f.p>=93&&f.p<=95?'後日':Book.weekday(f.c))+'</span></div>'+
+    '<div class="bar">'+(e?'':nav('history','history','履歴'))+nav('notes','notes','手帳')+
+    nav('volume',opts.vol?'sound':'mute',opts.vol?'音あり':'音なし')+nav('menu','menu','メニュー')+'</div></header>'
  }
  function progress(){
-   const f=page();
-   return '<div class="progress"><i style="width:'+((f.p/STORY[f.c].length)*100)+'%"></i></div>'
+   const f=page(),total=STORY[f.c].length;
+   return '<div class="folio" aria-label="第'+f.p+'段落、全'+total+'段落">'+
+    '<span>'+f.p+'</span><span class="track" aria-hidden="true"><i style="width:'+(100*f.p/total)+'%"></i></span>'+
+    '<span class="total">'+total+'</span></div>'
  }
+ const autoLabel=()=>auto?label('pause','停止'):label('play','自動');
  function readControls(){
-   const f=page();
-   return '<footer><div class="row">'+btn('back','‹ 戻る','flat',s.pos===0)+btn('auto',auto?'自動停止':'自動',auto?'current':'flat')+'</div><div class="row">'+
-    (f.gate?btn('enter','この辺を見る','bright'):'')+btn('next',s.pos===Book.pages.length-1?'読了へ':f.fig?'次へ　›':'進む　›','go next')+'</div></footer>'
+   const f=page(),key=f.c+'.'+f.p;
+   return '<footer><div class="row">'+btn('back',label('back','戻る'),'flat',s.pos===0)+
+    btn('auto',autoLabel(),auto?'flat playing':'flat')+
+    (!f.fig&&Sound.cues[key]?listenButton(key):'')+'</div>'+progress()+'<div class="row">'+
+    (f.gate?btn('enter',label('explore','この辺を見る'),'discover'):'')+
+    btn('next',(s.pos===Book.pages.length-1?'読了へ':f.fig?'次へ':'進む')+arrow,'flat next')+'</div></footer>'
  }
  function adv(){
-   const f=page(),cue=Sound.cues[f.c+'.'+f.p];
+   const f=page();
    if(f.fig)return '<div class="plate box"><div class="figure" data-action="fig:'+f.fig.key+'">'+f.fig.svg+'</div><div class="prompt">図を押すと拡大できます</div>'+readControls()+'</div>';
-   const style=STORY[f.c][f.p-1].startsWith('『')?'声・記録':STORY[f.c][f.p-1].startsWith('〈')?'表示':STORY[f.c][f.p-1].startsWith('「')?'会話':f.c===31?'手紙':'地の文';
-   return '<div id="surface" data-action="next">'+closeup()+'</div><section class="box" id="reading"><div class="chapter"><b>'+style+'</b><span>'+f.p+' / '+STORY[f.c].length+'</span></div>'+
-    '<p class="copy" tabindex="0" data-action="next">'+esc(f.text)+'</p>'+
-    (cue&&!f.part?btn('cue','♪　'+cue[0]+'　もう一度','cue'):'')+readControls()+progress()+'</section>'
+   const first=STORY[f.c][f.p-1][0];
+   const source=first==='『'?'声・記録':first==='〈'?'表示':f.c===31?'手紙':'';
+   return '<div id="surface" data-action="next">'+closeup()+'</div><section class="box" id="reading">'+
+    (source?'<small class="source">'+source+'</small>':'')+
+    '<p class="copy" tabindex="0" data-action="next">'+esc(f.text)+'</p>'+readControls()+'</section>'
  }
  function controls(){
-   return '<div class="basebar"><div class="row">'+(isMap()?btn('nearby','近くのもの'):'')+btn('lab',Lab.trials[s.active][0],'bright')+'</div><div class="row">'+
-    (base?btn('leave','再訪を終える','go'):btn('leave','本文に戻る','flat')+btn('advance','話を進める　›','go'))+'</div></div>'
+   return '<div class="basebar"><div class="row">'+(isMap()?btn('nearby',label('explore','近くのもの'),'flat'):'')+btn('lab',Lab.trials[s.active][0],'bright')+'</div><div class="row">'+
+    (base?btn('leave','再訪を終える','go'):btn('leave','本文に戻る','flat')+btn('advance','話を進める'+arrow,'flat next'))+'</div></div>'
  }
  function objects(){
    const z=zone(),r=prog();
@@ -146,7 +180,7 @@ const Game=(()=>{
        btn('endpanel','戻る')+'</div>'
    }else if(m.type==='talk'){
      const name=m.kind==='bonus'&&n===6?(m.turn?'玉麻呂と幸成':'幸成'):(m.turn?z.people[m.k].name:'玉麻呂');
-     const more=!m.turn?btn('reply','返事を待つ　›','go'):btn('person:'+m.k,'話題を選ぶ')+btn('endpanel','戻る','go');
+     const more=!m.turn?btn('reply','返事を待つ'+arrow,'flat next'):btn('person:'+m.k,'話題を選ぶ')+btn('endpanel','戻る','go');
      panel='<div class="voice">'+badge(name==='玉麻呂と幸成'?'玉麻呂':name)+'<div><h3>'+esc(name)+'</h3><p class="speech">'+esc(m.turn?m.a:m.q)+'</p></div></div><div class="row">'+more+'</div>'
    }
    const info=n===2?'線から '+r.step+' 歩　'+(r.overlay?'心守では透子は船':''):isMap()?'地面を押して歩く　／　人や物を選ぶ':'';
@@ -171,6 +205,7 @@ const Game=(()=>{
    if(n&&isMap()&&!actors.length)Art.sprite(world,n,prog(),t,phase,dir,prog().high,prog().overlay)
  }
  function render(play=false){
+   if(previewing)Sound.stop();
    clearTimeout(timer);walk=null;keys.clear();phase=dir=0;
    stage.dataset.mode=cover?'cover':isMap()?'field':s.active?'look':'adv';
    const f=page();
@@ -240,7 +275,7 @@ const Game=(()=>{
  }
  function menu(){
    const entries=cover?[]:[['history','履歴'],['notes','玉麻呂の手帳'],['visits','探索を振り返る'],['shelf','章から読む'],['save','記録する'],['load','記録を開く'],['settings','設定'],['help','遊び方'],['home','表紙へ']];
-   dialog('メニュー',entries.filter(([k])=>!base||['history','notes','settings','help','home'].includes(k)).map(([k,t])=>btn(k,t,'entry')).join(''))
+   dialog('メニュー','<div class="menu-grid">'+entries.filter(([k])=>!base||['history','notes','settings','help','home'].includes(k)).map(([k,t])=>btn(k,label(k,t),'flat')).join('')+'</div>')
  }
  function shelf(){
    const saved=get('auto');
@@ -248,19 +283,66 @@ const Game=(()=>{
      Book.starts.slice(1).map((i,k)=>btn('jump:'+i,'第'+(k+1)+'章',saved&&i<=saved.best?'current':'')).join('')+'</div><h3>探索から試す</h3><div class="row">'+
       btn('sample:2','桟橋の五歩','go')+btn('sample:6','幸成の豚')+btn('sample:10','窓枠の高さ')+'</div><p class="prompt">章や探索から始めると、その場面までの本文と図が履歴に入ります。</p>')
  }
+ function listenLabel(){
+   return label('wave',opts.vol?'聞き直す':'音を聞く')
+ }
+ function listenButton(key){
+   const title=esc((opts.vol?'聞き直す':'この音だけ再生')+'　'+Sound.cues[key][0]);
+   return '<button type="button" class="flat listen" data-action="listen:'+key+
+     '" title="'+title+'" aria-label="'+title+'">'+listenLabel()+'</button>'
+ }
+ let previewing=null;
+ function listen(key){
+   const at=Book.parts.get(key);
+   if(!Sound.cues[key]||at===undefined||at>s.pos)return;
+   const button=$((modal.open?'#modal ':'#screen ')+'[data-action="listen:'+key+'"]');
+   if(!button)return;
+   if(button===previewing){Sound.stop();return}
+   Sound.stop();
+   const old=button.getAttribute('aria-label');
+   const duration=Math.max(...Sound.cues[key][1].map(([offset,,length])=>offset+length));
+   button.style.setProperty('--duration',duration+'s');
+   previewing=button;
+   button.innerHTML=label('stop','停止');
+   button.setAttribute('aria-label','音を停止');
+   button.title='音を停止';
+   button.classList.add('playing');
+   Sound.preview(key,ok=>{
+     previewing=null;
+     button.innerHTML=ok?listenLabel():label('mute','再生不可');
+     button.title=ok?old:'音を再生できません';
+     button.setAttribute('aria-label',button.title);
+     button.classList.remove('playing')
+   })
+ }
+ function recording(key){
+   return '<div class="recording">'+listenButton(key)+'<span>'+esc(Sound.cues[key][0])+'</span></div>'
+ }
  function history(c=page().c){
-   let html='<div class="row">'+btn('history:'+Math.max(1,c-1),'前章','',c<=1)+btn('history:'+(c+1),'次章','',c>=page().c)+'</div>';
-   let last=0;
-   for(let i=Book.starts[c];i<=s.pos&&Book.pages[i]?.c===c;i++){
-     const f=Book.pages[i];
-     if(f.fig)html+=btn('fig:'+f.fig.key,f.fig.title,'entry');
-     else if(last!==f.p){
-       let text=f.text;for(let j=i+1;j<=s.pos&&Book.pages[j]?.part;j++)text+=Book.pages[j].text;
-       html+='<article class="note"><small>'+c+'章　'+f.p+'</small><p>'+esc(text)+'</p></article>';last=f.p
+   const sounds=Object.keys(Sound.cues).filter(key=>Book.parts.get(key)<=s.pos);
+   if(!c){
+     const list=sounds.map(key=>{
+       const [chapter,p]=key.split('.');
+       return '<article class="note"><small>第'+chapter+'章　'+p+'</small>'+recording(key)+'</article>'
+     }).join('');
+     dialog('音の履歴','<div class="lognav">'+btn('history',label('history','本文の履歴'),'flat')+'</div>'+list)
+   }else{
+     let html='<div class="lognav">'+btn('history:'+Math.max(1,c-1),label('back','前章'),'flat',c<=1)+
+      (sounds.length?btn('sounds',label('wave','音の履歴'),'flat'):'')+
+      btn('history:'+(c+1),'次章'+icon('next'),'flat',c>=page().c)+'</div>';
+     let last=0;
+     for(let i=Book.starts[c];i<=s.pos&&Book.pages[i]?.c===c;i++){
+       const f=Book.pages[i],key=c+'.'+f.p;
+       if(f.fig)html+=btn('fig:'+f.fig.key,f.fig.title,'entry');
+       else if(last!==f.p){
+         let text=f.text;for(let j=i+1;j<=s.pos&&Book.pages[j]?.part;j++)text+=Book.pages[j].text;
+         html+='<article class="logline"><small>'+f.p+'</small><div><p>'+esc(text)+'</p>'+
+           (Sound.cues[key]?recording(key):'')+'</div></article>';last=f.p
+       }
+       if(f.gate&&!base)html+=btn('replay:'+f.gate,'再訪　'+SCENES[f.gate].title,'bright')
      }
-     if(f.gate&&!base)html+=btn('replay:'+f.gate,'再訪　'+SCENES[f.gate].title,'bright')
+     dialog('履歴　第'+c+'章',html)
    }
-   dialog('履歴　第'+c+'章',html);
    const b=$('.modal-body');b.scrollTop=b.scrollHeight
  }
  function visits(){
@@ -299,16 +381,19 @@ const Game=(()=>{
     '<label class="control">音量<input id="vol" type="range" min="0" max="1" step="0.05" value="'+opts.vol+'"></label>'+
     '<label class="control">自動送りの速さ<input id="speed" type="range" min="0.5" max="2" step="0.25" value="'+opts.speed+'"></label>'+
     '<label class="control">揺れや移動の演出を抑える<input type="checkbox" id="still" '+(opts.still?'checked':'')+'></label>'+
-    '<p class="prompt">重要な音には字幕が出ます。消音中も手掛かりを見返せます。</p>'+btn('close','決定','go'))
+    '<p class="prompt">消音中も、波形のボタンでその場面の音だけを聞けます。音の説明は「履歴」で読めます。</p>'+btn('close','決定','go'))
  }
  function help(){
-   dialog('遊び方','<h3>物語を読む</h3><p>本文か「進む」を押します。Enter、空白、右矢印でも進みます。左矢印で戻り、H で履歴、N で手帳、Esc でメニュー。図を押すと拡大できます。</p><h3>この辺を見る</h3><p>場面の切れ目でボタンが出ます。寄り道は自由です。「話を進める」で次の本文へ。通り過ぎた場面はメニューから再訪できます。自動送りは探索に寄らず進みます。</p><h3>島を歩く</h3><p>人、印、地面を押すか、矢印または WASD で移動。近づいて決定すると話したり調べたりできます。「近くのもの」でも同じ対象を選べます。写真の照合や見回しでは、見たい物の名前を直接選んでください。</p><h3>話題</h3><p>調べた物を覚えておいて、同じ人にもう一度話しかけてみてください。順番で返事が変わることがあります。記録は端末のブラウザに自動保存します。</p><h3>心臓島の殺人</h3><p>小説第11版に基づくゲーム版。殺人や死に関する描写があります。</p>')
+   dialog('遊び方','<h3>物語を読む</h3><p>本文か「進む」を押します。Enter、空白、右矢印でも進みます。左矢印で戻り、H で履歴、N で手帳、Esc でメニュー。図を押すと拡大できます。</p><h3>音を聞く</h3><p>波形のボタンで、その場面の音を再生します。消音中でも、選んだ音だけが鳴ります。「履歴」の「音の履歴」では、ここまでの音を文字で確かめたり、聞き比べたりできます。</p><h3>この辺を見る</h3><p>場面の切れ目でボタンが出ます。寄り道は自由です。「話を進める」で次の本文へ。通り過ぎた場面はメニューから再訪できます。自動送りは探索に寄らず進みます。</p><h3>島を歩く</h3><p>人、印、地面を押すか、矢印または WASD で移動。近づいて決定すると話したり調べたりできます。「近くのもの」でも同じ対象を選べます。写真の照合や見回しでは、見たい物の名前を直接選んでください。</p><h3>話題</h3><p>調べた物を覚えておいて、同じ人にもう一度話しかけてみてください。順番で返事が変わることがあります。記録は端末のブラウザに自動保存します。</p><h3>心臓島の殺人</h3><p>小説第11版に基づくゲーム版。殺人や死に関する描写があります。</p>')
  }
  function backup(){if(valid())put('before',get('auto'))}
- function vol(v){opts.vol=v;put('options',opts);Sound.set(opts.vol)}
+ function vol(v){
+   if(!v&&opts.vol>0)opts.lastVolume=opts.vol;
+   opts.vol=v;put('options',opts);Sound.set(opts.vol)
+ }
  function act(key){
    const [k,v,kind]=key.split(':'),i=Number(v);
-   if(k!=='auto'&&auto){pause();const b=$('[data-action="auto"]');if(b)b.textContent='自動'}
+   if(k!=='auto'&&auto)pause();
    switch(k){
      case 'new':backup();dismiss();start(Book.fresh());break;
      case 'resume':if(valid())start(get('auto'));break;
@@ -321,8 +406,9 @@ const Game=(()=>{
      case 'next':forward();break;
      case 'back':backward();break;
      case 'auto':auto=!auto;render();break;
-     case 'volume':vol(opts.vol?0:.46);render();break;
-     case 'cue':Sound.play(Sound.cues[page().c+'.'+page().p][1]);break;
+     case 'volume':vol(opts.vol?0:(opts.lastVolume||.45));render();break;
+     case 'listen':listen(v);break;
+     case 'sounds':history(0);break;
      case 'menu':menu();break;
      case 'settings':settings();break;
      case 'help':help();break;
@@ -456,7 +542,7 @@ const Game=(()=>{
      const state=JSON.parse(await file.text());
      if(!Book.valid(state))throw Error();
      backup();dismiss();start(state)
-   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0〜1.2で書き出したJSONを選んでください。')}
+   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0〜1.3で書き出したJSONを選んでください。')}
  });
  render();requestAnimationFrame(loop)
 })();
