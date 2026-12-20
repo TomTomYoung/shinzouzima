@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>心臓島の殺人　｜　人物と背景</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#ffda98;--mist:#aaccc6;--line:#a4d6da36;--serif:"Yu Mincho","Hiragino Mincho ProN",serif}
+body{margin:auto;width:min(1296px,96vw);background:#091d27;color:#fff1d9;font:16px/1.6 "Yu Gothic",sans-serif;padding:clamp(12px,2.1vw,35px)}
+header,section,footer,nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between;padding-bottom:16px;border-bottom:1px solid var(--line)}
+h1{font:600 clamp(20px,3vw,33px)/1.5 var(--serif);margin:0;letter-spacing:.1em}
+small{font-size:.76rem;letter-spacing:.13em;color:var(--mist)}
+main{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(288px,1fr);gap:clamp(20px,2.7vw,41px);margin:24px 0}
+button,select,a{border:1px solid var(--line);border-radius:4px;padding:8px 13px;min-height:41px;background:#123543;color:inherit;text-decoration:none;cursor:pointer;font:inherit;line-height:1.45}
+button[aria-pressed=true],.accent{color:#13232c;background:var(--gold);border-color:var(--gold)}
+button:hover,a:hover{border-color:var(--gold)}:focus-visible{outline:3px solid #69dfdb}
+select{flex:1;min-width:0;width:100%}
+figure{position:relative;aspect-ratio:16/10;margin:0;overflow:hidden;background:#203943;border-radius:4px}
+#bg,#image{width:100%;height:100%;position:absolute;object-fit:cover}
+#image{object-fit:contain;filter:drop-shadow(1px 4px 6px #05151e4f)}
+#bg{transition:filter .16s}figure[data-view=face] #bg{filter:brightness(.65) blur(2px)}
+figure[data-view=scene]{aspect-ratio:2/1}figure[data-view=scene] #image{display:none}figure[data-view=scene] #bg{object-fit:contain}
+nav{margin:15px 0;justify-content:space-between;gap:8px}
+nav button{flex:1}section{gap:7px}
+h2{font:600 1.35rem var(--serif);letter-spacing:.08em;margin:0 0 12px}
+h2:not(:first-child){margin-top:24px}
+p{font-size:.84rem;color:var(--mist);margin:12px 0}
+#moods{margin-top:15px;display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+#moods button{padding:5px;font-size:.85rem}#moods canvas{width:100%;display:block;aspect-ratio:1.48;margin-bottom:4px;background:linear-gradient(135deg,#d3e0cc,#82aeb1);border-radius:2px}
+footer{border-top:1px solid var(--line);padding-top:16px;justify-content:space-between}footer small{letter-spacing:0}
+@media(max-width:830px){main{grid-template-columns:1fr;gap:8px;margin:16px 0}header{gap:6px}h2{font-size:1.06rem}#moods{grid-template-columns:repeat(4,1fr)}#moods button{font-size:12px}nav{margin:9px 0}button,select,a{padding:7px 10px;font-size:14px}h2:not(:first-child){margin-top:15px}}
+</style>
+<header><h1>心臓島の殺人</h1><small>人物と背景　／　ゲーム版 1.2</small></header>
+<main>
+<div>
+ <figure id="preview" data-view="face"><img id="bg" alt=""><canvas id="image" width="1300" height="812"></canvas></figure>
+ <nav aria-label="表示"><button data-view="face" aria-pressed="true">表情</button><button data-view="body" aria-pressed="false">立ち絵</button><button data-view="scene" aria-pressed="false">背景のみ</button></nav>
+ <section><button id="png" class="accent">立ち絵を透過PNGで保存</button><a id="webp" download>背景をWebPで保存</a></section>
+ <p id="caption" aria-live="polite"></p>
+</div>
+<div>
+ <h2>人物</h2>
+ <section><button id="prev" aria-label="前の人物">‹</button><select id="actor" aria-label="人物"></select><button id="next" aria-label="次の人物">›</button></section>
+ <section id="moods" aria-label="表情一覧"></section>
+ <h2>背景</h2>
+ <section><button id="back" aria-label="前の景色">‹</button><select id="scene" aria-label="背景"></select><button id="forward" aria-label="次の景色">›</button></section>
+</div>
+</main>
+<footer><small>立ち絵15人と修・ユマの別衣装を収録。画像は本編と共通です。</small><small>← → で表情を切り替え</small></footer>
+<!-- resources -->
+<script>
+/* direction */
+const labels=/* scenes */;
+const characters={
+  tamamaro:'玉麻呂',toko:'内藤透子',sayuko:'桐島さゆ子',tsukuko:'憑子',yukinari:'幸成',
+  osamu:'藤原修',yuma:'ユマ',haruhiko:'春彦',marie:'マリー',suematsu:'スエマツ',kito:'鬼頭',
+  wataru:'有馬航',captain:'船長',tailor:'仕立屋',listener:'聞き手',osamu_hospital:'藤原修・病室',yuma_window:'ユマ・窓辺'
+};
+const $=id=>document.getElementById(id),data=group=>JSON.parse($(group+'-data').textContent);
+const sources=data('cast'),sheets=data('expressions'),backgrounds=data('backdrops');
+const canvas=document.createElement('canvas'),image=$('image'),preview=$('preview');
+let key,mood,base,overlay,revision=0;
+function options(id,dict,before,after,select){
+  const el=$(id);
+  for(const [k,title] of Object.entries(dict))el.add(new Option(title,k));
+  const shift=d=>{el.selectedIndex=(el.selectedIndex+d+el.length)%el.length;select()};
+  $(before).onclick=()=>shift(-1);$(after).onclick=()=>shift(1);el.onchange=select
+}
+function scene(){
+  const id=$('scene').value;
+  $('bg').src=backgrounds[id];$('bg').alt=labels[id];
+  $('webp').href=backgrounds[id];$('webp').download=labels[id]+'.webp';
+  caption()
+}
+function caption(){
+  $('caption').textContent=preview.dataset.view==='scene'?labels[$('scene').value]:
+    key?characters[key]+'　／　'+Direction.moods[key].split(' ')[mood]+'　　'+labels[$('scene').value]:''
+}
+function view(mode){
+  preview.dataset.view=mode;
+  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',b.dataset.view===mode);
+  $('png').hidden=mode==='scene';if(key)draw(mood);caption()
+}
+function compose(i){
+  const [cols,,x,y,w,h,W,H]=Direction.sheets[key];
+  const g=canvas.getContext('2d');
+  g.clearRect(0,0,W,H);g.drawImage(base,0,0);
+  if(i)g.drawImage(overlay,i%cols*w,Math.floor(i/cols)*h,w,h,x,y,w,h)
+}
+function crop(dest,scale,offset){
+  const [,,x,y,w,h]=Direction.sheets[key],width=w*scale,height=width*dest.height/dest.width;
+  const g=dest.getContext('2d');
+  g.clearRect(0,0,dest.width,dest.height);g.imageSmoothingQuality='high';
+  g.drawImage(canvas,x+w/2-width/2,y+h/2-height*offset,width,height,0,0,dest.width,dest.height)
+}
+function draw(i){
+  mood=i;compose(i);
+  for(const [n,b] of [...$('moods').children].entries())b.setAttribute('aria-pressed',n===i);
+  if(preview.dataset.view==='body'){
+    const g=image.getContext('2d'),scale=Math.min(image.height/canvas.height,image.width/canvas.width);
+    g.clearRect(0,0,image.width,image.height);g.imageSmoothingQuality='high';
+    g.drawImage(canvas,(image.width-canvas.width*scale)/2,0,canvas.width*scale,canvas.height*scale)
+  }else crop(image,key==='yukinari'?3.65:4.15,.57);
+  image.setAttribute('aria-label',characters[key]+'　'+Direction.moods[key].split(' ')[mood]);caption()
+}
+function choose(i){
+  if(preview.dataset.view==='scene')view('face');
+  draw(i)
+}
+async function actor(){
+  const current=++revision,next=$('actor').value;
+  const a=new Image(),b=new Image();a.src=sources[next];b.src=sheets[next];$('png').disabled=true;
+  await Promise.all([a.decode(),b.decode()]);if(current!==revision)return;
+  key=next;base=a;overlay=b;canvas.width=a.width;canvas.height=a.height;
+  $('moods').replaceChildren();
+  Direction.moods[key].split(' ').forEach((label,i)=>{
+    const button=document.createElement('button'),thumb=document.createElement('canvas');
+    thumb.width=228;thumb.height=154;thumb.setAttribute('aria-hidden','true');
+    button.append(thumb,label);button.onclick=()=>choose(i);$('moods').append(button);
+    compose(i);crop(thumb,key==='yukinari'?1.85:2.02,.52)
+  });
+  choose(0);$('png').disabled=false
+}
+for(const b of document.querySelectorAll('nav button'))b.onclick=()=>view(b.dataset.view);
+$('png').onclick=()=>{
+  const filename=characters[key]+'-'+Direction.moods[key].split(' ')[mood]+'.png';
+  canvas.toBlob(blob=>{
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),15000)
+  })
+};
+document.addEventListener('keydown',e=>{
+  if(!key||e.target.tagName==='SELECT'||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+  e.preventDefault();const n=$('moods').childElementCount;
+  choose((mood+n+(e.key==='ArrowLeft'?-1:1))%n)
+});
+options('actor',characters,'prev','next',actor);options('scene',labels,'back','forward',scene);
+$('scene').value='1';scene();actor();
+</script>
+</html>

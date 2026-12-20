@@ -11,8 +11,10 @@ button.go:hover{background:#ffe6b1}button.flat{background:transparent;border-col
 button.bright{background:#155860;border-color:#8ce4dc;color:#fff}
 strong{color:var(--brass)}small{font-size:.84rem;color:#c7d9d9}
 #stage{width:min(100vw,185vh);height:min(100vh,70vw);height:min(100dvh,70vw);position:relative;isolation:isolate;overflow:hidden;background:var(--ink)}
-#frame,#screen,#fade,#targets,#world{position:absolute;inset:0;width:100%;height:100%}
+#frame,#screen,#fade,#targets,#world,#scenery{position:absolute;inset:0;width:100%;height:100%}
 #frame{z-index:-3}#fade{pointer-events:none;z-index:-1;background:linear-gradient(#041a2885,transparent 23%,transparent 46%,#0a1c29af)}
+#scenery{display:block;object-fit:cover;pointer-events:none;user-select:none}
+#stage[data-mode=field]:not(.closeup) #scenery{object-fit:fill}
 #world{image-rendering:pixelated}
 #screen{display:flex;flex-direction:column;pointer-events:none}
 #screen>*{pointer-events:auto}#targets{pointer-events:none}#targets button{pointer-events:auto}
@@ -170,23 +172,34 @@ select{background:#183846}button.entry{display:block;width:100%;text-align:left;
 
 
 /* 人物の位置は画面全体を基準にする。文字数や話題の数で人物を拡縮しない。 */
-#stage.closeup #world{filter:blur(3px) brightness(.83);cursor:default}
+#stage.closeup #scenery{filter:brightness(.81) blur(1.2px);transform:scale(1.008)}
+#stage.closeup #world{cursor:default}
+.cel{display:block;pointer-events:none}
+.cel>img{display:block;width:100%;height:100%}
+.expression{position:absolute;overflow:hidden}
+.expression img{position:absolute;max-width:none}
+@media(max-aspect-ratio:10/9){
+ #scenery[data-scene="43"]{object-position:29% center}
+ #scenery[data-scene="44"]{object-position:76% center}
+ #scenery[data-scene="47"],#scenery[data-scene="10"]{object-position:24% center}
+ #scenery[data-scene="42"]{object-position:38% center}
+}
 .portraits{
  position:absolute;inset:0;pointer-events:none;display:flex;justify-content:center;
  overflow:hidden;container-type:size;
  mask-image:linear-gradient(#000 78%,transparent 96%)
 }
 .actor{position:relative;flex:none;width:min(39%,63cqh);height:100%}
-.actor img,.face img{position:absolute;left:50%;transform:translateX(-50%);width:auto;user-select:none}
-.actor img{height:min(173%,123cqw);top:6%;filter:drop-shadow(0 4px 7px #09202c45)}
-.actor img[data-cast=tamamaro]{height:min(125%,95cqw);top:19%}
+.actor .cel,.face .cel{position:absolute;left:50%;transform:translateX(-50%);width:auto;user-select:none}
+.actor .cel{height:min(173%,123cqw);top:6%;filter:drop-shadow(0 4px 7px #09202c45)}
+.actor .cel[data-cast=tamamaro]{height:min(125%,95cqw);top:19%}
 .actor:only-child{width:100%}
-.actor:only-child img{height:192%;top:4%}
-.actor:only-child img[data-cast=yukinari]{height:min(83%,80cqw);top:11%;mask-image:linear-gradient(black 78%,transparent)}
+.actor:only-child .cel{height:192%;top:4%}
+.actor:only-child .cel[data-cast=yukinari]{height:min(83%,80cqw);top:11%;mask-image:linear-gradient(black 78%,transparent)}
 .face{display:block;position:relative;overflow:hidden;background:linear-gradient(#92bfb6,#4c777e)}
-.face img{height:500%;top:1%}
-.face img[data-cast=tamamaro]{height:286%}
-.face img[data-cast=yukinari]{height:163%}
+.face .cel{height:500%;top:1%}
+.face .cel[data-cast=tamamaro]{height:286%}
+.face .cel[data-cast=yukinari]{height:163%}
 @media(max-aspect-ratio:10/9){
  #stage.closeup[data-mode=field] #screen{display:flex;overflow:hidden}
  #stage.closeup[data-mode=field] #frame{inset:0;width:100%;height:100%}
@@ -195,14 +208,14 @@ select{background:#183846}button.entry{display:block;width:100%;text-align:left;
  #stage.closeup[data-mode=field] #surface{height:auto}
  #stage.closeup[data-mode=field] #explore{min-height:0;max-height:58%;margin:0 3% 3%;border-radius:5px}
  .actor{width:48%}
- .actor img{height:min(138%,143cqw);top:max(13%,77% - 143cqw)}
- .actor img[data-cast=tamamaro]{height:min(101%,108cqw);top:max(23%,77% - 108cqw)}
- .actor:only-child img{height:min(153%,254cqw);top:12%}
- .actor:only-child img[data-cast=yukinari]{height:min(70%,94cqw);top:max(13%,76% - 94cqw)}
+ .actor .cel{height:min(138%,143cqw);top:max(13%,77% - 143cqw)}
+ .actor .cel[data-cast=tamamaro]{height:min(101%,108cqw);top:max(23%,77% - 108cqw)}
+ .actor:only-child .cel{height:min(153%,254cqw);top:12%}
+ .actor:only-child .cel[data-cast=yukinari]{height:min(70%,94cqw);top:max(13%,76% - 94cqw)}
 }
 @media(max-height:560px) and (orientation:landscape){
- .actor img{height:139%;top:12%}
- .actor img[data-cast=tamamaro]{height:100%;top:15%}
- .actor:only-child img{height:157%;top:7%}
- .actor:only-child img[data-cast=yukinari]{height:70%;top:13%}
+ .actor .cel{height:139%;top:12%}
+ .actor .cel[data-cast=tamamaro]{height:100%;top:15%}
+ .actor:only-child .cel{height:157%;top:7%}
+ .actor:only-child .cel[data-cast=yukinari]{height:70%;top:13%}
 }

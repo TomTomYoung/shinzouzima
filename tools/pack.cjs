@@ -8,13 +8,14 @@ function bundle(){
     if(content.toLowerCase().includes('</'+tag))throw Error('Unexpected closing tag in '+file);
     return '<'+tag+'>\n'+content+'\n</'+tag+'>';
   };
-  const dir=path.join(root,'art','cast');
-  const pictures={};
-  for(const file of fs.readdirSync(dir).sort()){
-    if(!file.endsWith('.webp'))continue;
-    pictures[path.basename(file,'.webp')]='data:image/webp;base64,'+fs.readFileSync(path.join(dir,file)).toString('base64')
-  }
-  const assets='<script type="application/json" id="cast-data">'+JSON.stringify(pictures)+'</script>';
+  const assets=['cast','expressions','backdrops'].map(group=>{
+    const dir=path.join(root,'art',group),pictures={};
+    for(const file of fs.readdirSync(dir).sort()){
+      if(!file.endsWith('.webp'))continue;
+      pictures[path.basename(file,'.webp')]='data:image/webp;base64,'+fs.readFileSync(path.join(dir,file)).toString('base64')
+    }
+    return '<script type="application/json" id="'+group+'-data">'+JSON.stringify(pictures)+'</script>'
+  }).join('\n');
   const html=read('index.html')
     .replace('</main>','</main>\n'+assets)
     .replace(/<link rel="stylesheet" href="([^"]+)">/g,(_,f)=>put('style',f))
