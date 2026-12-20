@@ -2,7 +2,7 @@
 // Set DRAW=1 with @napi-rs/canvas installed to exercise the 2-D renderer as well.
 const fs=require('node:fs'),path=require('node:path'),test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
-const scripts=[...read('index.html').matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]);
+const scripts=[...read('index.html').matchAll(/<script src="([^"]+)"/g)].map(m=>m[1].split('?')[0]);
 function run(){
   let time=0,raf,store={},handlers={};
   const mocks=new Proxy({createLinearGradient(){return {addColorStop(){}}}},{get:(o,k)=>o[k]||(()=>{})});
@@ -110,7 +110,7 @@ function audio(env){
   };
   return sources
 }
-test('a can opens in the story, replay is inline and optional, history stops at the current paragraph',()=>{
+test('can sound plays only on request while muted, and only from history',()=>{
   const {step,env,state,text,click}=run(),sources=audio(env);
   step('new');
   for(let i=0;i<8;i++)step('next');
@@ -118,16 +118,16 @@ test('a can opens in the story, replay is inline and optional, history stops at 
   step('close','next');
   const before=state();
   assert.match(text(),/右の缶/);
-  assert.doesNotMatch(text(),/もう一度|地の文|class="cue"/);
-  assert.match(text(),/<footer>.*listen:1\.10.*<\/footer>/);
+  assert.doesNotMatch(text(),/もう一度|地の文|class="cue"|<footer>|listen:|音を聞く|プシュッ/);
+  click('listen:1.10',true);
   assert.equal(sources.length,0);
-  step('listen:1.10');
+  step('history','listen:1.10');
   assert.equal(sources.length,1);
   assert.ok(Math.abs(sources[0].end-.21)<1e-6);
   const route=sources[0].dest.dest;
   assert.ok(route.gain.value>0&&route.gain.value<.5);
   sources[0].onended();assert.equal(route.dest,null);
-  step('history','sounds');
+  step('sounds');
   assert.match(text(),/プシュッ。缶が開いた。/);
   assert.doesNotMatch(text(),/listen:3\.42|四つ目の音/);
   click('listen:3.42',true);assert.equal(sources.length,1);
@@ -136,18 +136,24 @@ test('a can opens in the story, replay is inline and optional, history stops at 
   assert.deepEqual(state(),before);assert.match(text(),/音なし/);
   step('back','next');assert.equal(sources.length,2);
   step('volume','back','next');assert.equal(sources.length,3);
+  assert.doesNotMatch(text(),/聞き直す|listen:/);
+  step('history');
   assert.match(text(),/聞き直す/);
-  step('listen:1.10','next');assert.equal(sources[3].dest.dest.dest,null)
+  step('listen:1.10','close','next');assert.equal(sources[3].dest.dest.dest,null)
 });
-test('all cues have the same controls, the twelve second gap survives preview, stopping is local',()=>{
+test('all sounds are available in history without signalling clues during reading',()=>{
   const {env,click,step,text,state}=run(),sources=audio(env);
   const ids=vm.runInContext('Object.keys(Sound.cues)',env);
   for(const id of ids){
     const at=vm.runInContext('Book.parts.get("'+id+'")',env);
     click('jump:'+at,true);
-    assert.match(text(),/class="flat listen"/);
+    assert.doesNotMatch(text(),/listen:|<footer>|聞き直す|音を聞く/);
+    const reading=text().split('<section id="reading">')[1];
+    assert.match(reading,/class="copy"/);
+    assert.doesNotMatch(reading,/data-action="(?:auto|back|volume|history)"/);
+    step('history');
     assert.ok(text().includes('data-action="listen:'+id+'"'));
-    step('history','sounds');
+    step('sounds');
     assert.equal((text().match(/data-action="listen:/g)||[]).length,ids.indexOf(id)+1);
     step('close')
   }
