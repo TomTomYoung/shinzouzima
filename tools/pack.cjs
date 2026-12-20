@@ -8,7 +8,7 @@ function bundle(){
     if(content.toLowerCase().includes('</'+tag))throw Error('Unexpected closing tag in '+file);
     return '<'+tag+'>\n'+content+'\n</'+tag+'>';
   };
-  const assets=['cast','expressions','backdrops'].map(group=>{
+  const assets=['cast','expressions','backdrops','field'].map(group=>{
     const dir=path.join(root,'art',group),pictures={};
     for(const file of fs.readdirSync(dir).sort()){
       if(!file.endsWith('.webp'))continue;

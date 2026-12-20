@@ -64,7 +64,7 @@ const Game=(()=>{
  function dismiss(){if(previewing)Sound.stop();if(modal.open)modal.close()}
  const scenery=el('scenery');
  const artGroups={};
- for(const group of ['cast','expressions','backdrops']){
+ for(const group of ['cast','expressions','backdrops','field']){
    const data=el(group+'-data');
    if(data)artGroups[group]=JSON.parse(data.textContent)
  }
@@ -110,7 +110,7 @@ const Game=(()=>{
     (has?btn('resume','つづきから <small>第'+Book.pages[last.pos].c+'章</small>'+arrow,'go'):'')+
     btn('new','はじめから'+arrow,has?'':'go')+btn('shelf','章から読む'+arrow)+
     '</div><div class="minor">'+btn('load',label('load','読込'),'flat')+btn('help',label('help','遊び方'),'flat')+btn('settings',label('settings','設定'),'flat')+'</div>'+
-    '<small class="edition">ゲーム版 1.4.1　／　原作 第十一版</small></div>'
+    '<small class="edition">ゲーム版 1.5.0　／　原作 第十一版</small></div>'
  }
  const autoLabel=()=>auto?label('pause','停止'):label('play','自動');
  function header(){
@@ -191,14 +191,20 @@ const Game=(()=>{
    const z=zone(),r=prog();
    targets.innerHTML=Art.maps[s.active].map(([x,y],i)=>{
      const k=i-z.people.length,person=k<0,seen=person?r.talk.includes(i):r.look.includes(k);
-     return '<button id="pin'+i+'" class="'+(person?'npc':'object')+(seen?' seen':'')+'" style="left:'+x/5.12+'%;top:'+(y-(person?50:14))/2.88+'%" data-action="'+(person?'person:'+i:'object:'+k)+'">'+
+     return '<button id="pin'+i+'" class="'+(person?'npc':'object')+(seen?' seen':'')+'" style="left:'+x/5.12+'%;top:'+(y-(person?Art.headroom(z.people[i].name,s.active):14))/2.88+'%" data-action="'+(person?'person:'+i:'object:'+k)+'">'+
        esc(person?z.people[i].name:z.spots[k][0])+'</button>'
    }).join('')
  }
  function paint(t){
    const f=page(),n=cover?0:s.active;
-   Art.draw(world,currentBg,cover?0:f.c,cover?0:f.p,opts.still?0:t,n,actors.length>0);
-   if(n&&isMap()&&!actors.length)Art.sprite(world,n,prog(),t,phase,dir,prog().high,prog().overlay)
+   let finalScene;
+   if(!cover&&!n&&f.c===48&&f.p>=68&&el('reading')){
+     const rect=world.getBoundingClientRect(),bottom=el('reading').getBoundingClientRect().top;
+     finalScene={base:(bottom-rect.top)*288/rect.height,width:el('screen').clientWidth*288/rect.height,
+       height:(bottom-$('header').getBoundingClientRect().bottom)*288/rect.height}
+   }
+   Art.draw(world,currentBg,cover?0:f.c,cover?0:f.p,opts.still?0:t,n,actors.length>0,finalScene);
+   if(n&&isMap()&&!actors.length)Art.sprite(world,n,prog(),t,opts.still?0:phase,dir,prog().high,prog().overlay)
  }
  function render(play=false){
    if(previewing)Sound.stop();
@@ -265,7 +271,8 @@ const Game=(()=>{
    dismiss();
    if(isMap()&&!prog().panel){
      let [x,y]=Art.maps[s.active][person?k:zone().people.length+k];
-     walk={x:Math.max(47,Math.min(s.active===2?393:464,s.active===2&&!person&&k===2?393:x-14)),y:Math.min(237,y+14),person,k};
+     const stop=person?x-26:s.active===2&&k===2?393:x-14;
+     walk={x:Math.max(47,Math.min(s.active===2?393:464,stop)),y:Math.min(237,y+14),person,k};
      if(opts.still){Book.track(s,walk.x,walk.y);walk=null;inspect(person,k)}
    }else inspect(person,k)
  }
@@ -464,8 +471,11 @@ const Game=(()=>{
      if(target.measure)message(Lab.caption(s.active,target.measure));
      if(target.person!==undefined){inspect(target.person,target.k);return}
    }else if(len>0){
+     const x=r.x,y=r.y;
      Book.track(s,r.x+dx*advance/len,r.y+dy*advance/len);
-     phase+=t*16;dir=Math.abs(dx)>Math.abs(dy)?Math.sign(dx):dy<0?2:0
+     const distance=Math.hypot(r.x-x,r.y-y);
+     phase=distance?phase+distance/11:0;
+     dir=Math.abs(dx)>Math.abs(dy)?Math.sign(dx):dy<0?2:0
    }else phase=0;
    let dist=39,best=-1;
    Art.maps[s.active].forEach(([x,y],k)=>{
@@ -494,8 +504,10 @@ const Game=(()=>{
  world.addEventListener('click',e=>{
    if(cover||!isMap()||prog().panel)return;
    const rect=world.getBoundingClientRect();
-   const x=Math.max(47,Math.min(s.active===2?393:464,(e.clientX-rect.left)*512/rect.width)),
-         y=Math.max(124,Math.min(237,(e.clientY-rect.top)*288/rect.height));
+   const u=(e.clientX-rect.left)*512/rect.width,v=(e.clientY-rect.top)*288/rect.height;
+   const k=Art.characterAt(s.active,u,v,prog().x,512*rect.height/(288*rect.width));
+   if(k>=0){approach(true,k);return}
+   const x=Math.max(47,Math.min(s.active===2?393:464,u)),y=Math.max(124,Math.min(237,v));
    if(opts.still){Book.track(s,x,y);render()}else walk={x,y}
  });
  document.addEventListener('click',event=>{
@@ -521,6 +533,7 @@ const Game=(()=>{
    else act('endpanel')
  });
  document.addEventListener('keyup',e=>{keys.delete(e.key.toLowerCase());if(isMap()&&!cover)save()});
+ window.addEventListener('resize',()=>{if(!cover&&page().c===48)paint(performance.now()/1000)});
  window.addEventListener('blur',()=>{keys.clear();save()});
  window.addEventListener('pagehide',save);
  document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();save();Sound.stop()}else render()});
@@ -538,8 +551,15 @@ const Game=(()=>{
      const state=JSON.parse(await file.text());
      if(!Book.valid(state))throw Error();
      backup();dismiss();start(state)
-   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0〜1.4で書き出したJSONを選んでください。')}
+   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0〜1.5で書き出したJSONを選んでください。')}
  });
+ // 初回表示と演出停止時にも、読み込みが終わったシートを反映する。
+ for(const key of ['steps','island','shore']){
+   const img=document.createElement('img');
+   Art.sheets[key]=img;
+   img.onload=()=>{if(!cover&&(isMap()||page().c===48))paint(performance.now()/1000)};
+   img.src=asset('field',key)
+ }
  render();requestAnimationFrame(loop)
 })();
 

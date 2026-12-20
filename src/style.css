@@ -16,6 +16,7 @@ strong{color:var(--brass)}small{font-size:.84rem;color:#c7d9d9}
 #scenery{display:block;object-fit:cover;pointer-events:none;user-select:none}
 #stage[data-mode=field]:not(.closeup) #scenery{object-fit:fill}
 #world{image-rendering:pixelated}
+@media (max-width:1535px), (max-height:863px){#stage[data-mode=field] #world{image-rendering:auto}}
 #screen{display:flex;flex-direction:column;pointer-events:none}
 #screen>*{pointer-events:auto}#targets{pointer-events:none}#targets button{pointer-events:auto}
 #stage[data-mode=cover] #fade{background:linear-gradient(90deg,#041927e6,#08213094 32%,transparent 74%),linear-gradient(transparent 65%,#0316227d)}

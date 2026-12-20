@@ -1,7 +1,7 @@
 /* 背景は原寸の画像層。512 × 288 の透明層に探索の目印と動くものを描く。 */
 const Art = (() => {
   const W=512,H=288, ink='#132c39', paper='#ffe9c1', red='#ce5741';
-  let g;
+  let g,aspect=1;
   function rect(c,x,y,w,h){g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))}
   function poly(c,...pts){g.beginPath();for(let i=0;i<pts.length;i+=2)g.lineTo(pts[i],pts[i+1]);g.closePath();g.fillStyle=c;g.fill()}
   function line(c,w,...pts){g.beginPath();for(let i=0;i<pts.length;i+=2)g.lineTo(pts[i],pts[i+1]);g.strokeStyle=c;g.lineWidth=w;g.stroke()}
@@ -43,7 +43,7 @@ const Art = (() => {
     3:[[338,145],[160,156],[419,209],[88,200],[248,136],[203,228],[335,217]],
     4:[[148,149],[353,176],[296,222],[219,152],[415,123]],
     5:[[164,156],[365,195],[228,215],[78,197],[297,148]],
-    7:[[158,135],[347,194],[249,149],[86,200],[409,133],[185,219]],
+    7:[[158,135],[347,194],[218,145],[86,200],[409,133],[185,219]],
     12:[[368,148],[105,164],[207,132],[301,205],[163,223]],
     18:[[149,159],[310,136],[383,200],[219,212],[82,214],[256,147],[431,143]]
   };
@@ -85,55 +85,75 @@ const Art = (() => {
       })
     }
   }
-  const looks={
-    玉麻呂:['#252330','#faf3ce','#425c7b',0],透子:['#292133','#b74b38','#39475d',1],
-    さゆ子:['#221e32','#fff8dd','#82b8b3',2],憑子:['#5e332e','#f0c565','#55577e',1],
-    幸成:['#432a23','#b4e9dc','#839caf',0],マリー:['#663937','#d5ded2','#77394a',3],
-    修:['#2a2632','#f0e5cc','#2c5965',3],ユマ:['#633134','#599699','#783d2e',2],
-    船長:['#645449','#fff4dc','#2e435b',4],航:['#713f25','#b46234','#45545e',3],
-    春彦:['#3e302d','#d6ebdd','#494740',4],鬼頭:['#a7a69d','#6d4940','#333a41',4],
-    スエマツ:['#bebda6','#69885b','#564432',4],聞き手:['#3b3f4a','#717997','#282338',3]
-  };
-  function person(name,x,y,phase=0,dir=0,scale=1,id=0){
-    const [hair,shirt,pants,type]=looks[name]||looks.玉麻呂;
-    const skin='#f6c38c',edge='#232332',sy=type>=3?1.19:type?.99:.81;
-    shadow(x,y,13*scale);
-    at(x,y,scale,()=>{
-      const f=Math.round(Math.sin(phase)*2.8);
-      g.scale(dir===-1?-1:1,sy);
-      for(const d of [-1,1]){
-        rect(edge,d*4-3,-12,6,12);rect(pants,d*4-2,-11,4,10);
-        rect(edge,d*4-4+f*d,-3-Math.max(0,f*d),8,4)
-      }
-      g.translate(0,-Math.abs(f)*.37);
-      if(type===2)rect(hair,-10,-36,20,22);
-      rect(edge,-8,-22,16,13);rect(shirt,-7,-22,14,12);rect('#4c372944',-7,-20,3,10);
-      if(type===1||type===2){rect(edge,-9,-11,18,4);rect(pants,-8,-11,16,3)}
-      for(let d of [-1,1]){
-        let u=d*9-2;rect(edge,u,-20,5,10);rect(shirt,u+1,-20,4,6);rect(skin,u+1,-14+d*f,3,5)
-      }
-      rect(edge,-9,-37,18,15);rect(edge,-7,-34,14,15);rect(skin,-8,-34,16,10);rect(skin,-6,-28,12,8);
-      rect('#de8463',-7,-25,3,2);rect('#de8463',5,-25,3,2);
-      rect(hair,-10,-36,20,8);rect(hair,-7,-39,15,9);rect(hair,-9,-31,4,6);rect(hair,-2,-32,3,5);
-      rect('#f2c88344',-5,-36,7,2);
-      if(dir===2)rect(hair,-9,-34,18,13);
-      else {
-        const look=dir?2:0;
-        for(const i of [-4,3])rect(edge,i+look,-27,2,3);rect('#b16a51',look,-22,2,1)
-      }
-      if(name==='春彦'||name==='聞き手'){rect('#334147',-7,-28,15,1);rect('#537e8866',-7,-27,14,3)}
-      if(name==='船長'){rect('#f9f5df',-10,-41,20,7);rect(ink,-11,-35,22,3);rect('#edbc56',0,-38,2,3)}
-      if(name==='スエマツ'){rect('#cc9042',-13,-35,27,4);rect('#dfa751',-8,-40,16,7)}
-      if(name==='マリー'||name==='ユマ')oval(hair,-6,-38,6);
-      if(name==='玉麻呂') {rect(red,-6,-20,12,2);rect('#9a482b',-8,-17,3,7)}
-      if(name==='透子'&&id===2)cat(0,-8);
-      if(name==='さゆ子'&&[2,4,5].includes(id)){
-        line('#594638',1.6,10,-13,10,-48);oval('#fffce9',10,-44,21,8);rect('#e3d4ad',-11,-44,42,2)
-      }
+  // 512×288 の座標は歩数・調査・足元で共通。人物の絵はその3倍の解像度で保持する。
+  const sheets={};
+  const frames={steps:[96,144,4],island:[144,192,4],shore:[360,300,2]};
+  const standing={透子:6,憑子:7,スエマツ:8,マリー:9,修:10,ユマ:11,春彦:13,さゆ子:14,船長:2};
+  const height=[53,53,57,60,59,48,53,51,53,51,55,53,55,55,53,55];
+  const breadth=[9,9,13,10,11,10,10,10,12,11,12,9,10,10,10,11];
+  function pose(name,n,heroX=Infinity){
+    if(name==='透子'&&n===2)return heroX<maps[2][0][0]-4?1:0;
+    if(name==='透子'&&n===5)return 5;
+    if(name==='さゆ子'&&(n===2||n===5))return 3;
+    if(name==='さゆ子'&&n===4)return 4;
+    if(name==='春彦'&&n===3)return 12;
+    if(name==='修'&&heroX>maps[3][0][0])return 15;
+    return standing[name]
+  }
+  function headroom(name,n){return height[pose(name,n)]+3}
+  function characterAt(n,x,y,heroX,ratio){
+    return SCENES[n].people.findIndex(({name},k)=>{
+      const i=pose(name,n,heroX),[a,b]=maps[n][k];
+      return y<=b+1&&y>=b-height[i]&&Math.abs(x-a)<=(breadth[i]+1)*ratio
     })
   }
-  function draw(canvas,id,c,p,t,n,closeup=false){
+  function cell(sheet,i,x,y,scale=1){
+    const img=sheets[sheet];
+    if(!img?.naturalWidth)return;
+    const [w,h,cols]=frames[sheet],s=scale/3;
+    // 一番下の3pxは透明な余白。傘や髪を除いた足の中心を同じ座標に置く。
+    g.drawImage(img,i%cols*w,Math.floor(i/cols)*h,w,h,
+      x-w*s*aspect/2,y-(h-3)*s,w*s*aspect,h*s)
+  }
+  function ground(x,y,w){
+    w*=aspect;
+    oval('#371f2942',x-w*.24,y,w*1.23,2.4);
+    oval('#3218285c',x,y-.45,w*.88,1.25)
+  }
+  function person(name,x,y,phase=0,dir=0,n=0,heroX=Infinity){
+    if(name==='玉麻呂'){
+      const facing=dir===-1?1:dir===1?2:dir===2?3:0;
+      const stride=phase>0?[1,0,2,0][Math.floor(phase)%4]:0;
+      ground(x,y,8);
+      cell('steps',stride*4+facing,x,y);
+    }else{
+      const i=pose(name,n,heroX);
+      if(i===undefined)return;
+      ground(x,y,breadth[i]);
+      cell('island',i,x,y)
+    }
+  }
+  // 終幕の二人は本文枠の上辺に足元を揃える。縦長画面でも三人が収まる幅にする。
+  function shore(p,t,stage){
+    const i=p<=76?0:p<=80?1:p<=85?2:3;
+    const y=stage?.base??164;
+    const scale=Math.min(1,(stage?.width??W)/(p>=84?158:139), (stage?.height??H)/93);
+    const x=256+(p>=84?-20:0)*scale*aspect;
+    const offset=i===0?Math.sin(t*1.6)*10*scale*aspect:0;
+    if(p>=84)cell('island',standing.憑子,x+66*scale*aspect,y,scale*1.12);
+    if(p===77||p===78){
+      // まだ指が触れていない二人。
+      cell('steps',2,x-18*scale*aspect,y,scale*1.65);
+      cell('island',standing.さゆ子,x+18*scale*aspect,y,scale*1.65)
+    }else cell('shore',i,x+offset,y,scale)
+  }
+  function draw(canvas,id,c,p,t,n,closeup=false,stage){
+    const resolution=(maps[n]||c===48&&p>=68)?3:1;
+    if(canvas.width!==W*resolution){canvas.width=W*resolution;canvas.height=H*resolution}
     g=canvas.getContext('2d');
+    // CSSで伸縮する地面と判定位置は維持し、人物の縦横比だけを復元する。
+    aspect=canvas.clientWidth?W*canvas.clientHeight/(H*canvas.clientWidth):1;
+    g.setTransform(resolution,0,0,resolution,0,0);
     g.clearRect(0,0,W,H);
     if(closeup)return;
     if(n&&maps[n]){map(n);return}
@@ -162,18 +182,11 @@ const Art = (() => {
         rect(ink,-6,-4,2,2);rect(ink,5,-4,2,2);oval('#f6bc94',0,3,6,4)
       })
     }
-    // 終幕の追いかけっこは探索の二人と同じ姿で見せる。
-    if(c===48&&p>=68&&p<=STORY[c].length-1){
-      const running=p<=76,meet=p>=79,offset=running?Math.sin(t*1.6)*24:0;
-      const x=246+offset,y=163,dx=meet?26:51,dir=p>=84?2:1;
-      person('さゆ子',x+dx,y,running?t*15:0,dir,1.65);
-      person('玉麻呂',x,y,running?t*13:0,dir,1.65);
-      if(meet)line(paper,2.4,x+6,y-20,x+16,y-27,x+23,y-20);
-      if(p>=84)person('憑子',345,142,0,0,.8)
-    }
+    if(c===48&&p>=68&&p<STORY[c].length)shore(p,t,stage)
   }
   function icon(canvas,name,id){
-    const prev=g;g=canvas.getContext('2d');g.clearRect(0,0,64,64);person(name,32,69,0,0,1.29,id);g=prev
+    const prev=g,ratio=aspect;aspect=1;g=canvas.getContext('2d');g.clearRect(0,0,64,64);
+    person(name,32,62,0,0,id);g=prev;aspect=ratio
   }
   function sprite(canvas,n,location,t,phase,dir,steps,record){
     g=canvas.getContext('2d');const scene=SCENES[n];
@@ -184,10 +197,17 @@ const Art = (() => {
     const characters=scene.people.map(({name},i)=>[name,...maps[n][i]]);
     characters.push(['玉麻呂',location.x,location.y]);
     for(const [name,x,y] of characters.sort((a,b)=>a[2]-b[2])){
-      const hero=name==='玉麻呂';person(name,x,y,hero?phase:0,hero?dir:0,1,n);
-      if(hero)poly('#ffc856',x-4,y-43,x+4,y-43,x,y-39)
+      const hero=name==='玉麻呂';
+      const inFront=!hero&&y>location.y&&y-location.y<headroom(name,n)&&Math.abs(x-location.x)<18*aspect;
+      if(inFront)g.globalAlpha=.58;
+      person(name,x,y,hero?phase:0,hero?dir:0,n,location.x);
+      if(inFront)g.globalAlpha=1;
+      if(hero){
+        poly('#633521',x-4,y-49,x+4,y-49,x,y-44);
+        poly('#ffcf62',x-3,y-48.6,x+3,y-48.6,x,y-45)
+      }
     }
   }
-  return {draw,icon,sprite,maps}
+  return {draw,icon,sprite,maps,sheets,headroom,characterAt}
 })();
 
