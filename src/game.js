@@ -36,17 +36,38 @@ const Game=(()=>{
    $('.modal-body').scrollTop=0
  }
  function dismiss(){if(modal.open)modal.close()}
- const packed=el('cast-data');
- const portraits=packed?JSON.parse(packed.textContent):null;
- let actors=[];
+ const scenery=el('scenery');
+ const artGroups={};
+ for(const group of ['cast','expressions','backdrops']){
+   const data=el(group+'-data');
+   if(data)artGroups[group]=JSON.parse(data.textContent)
+ }
+ function asset(group,key){
+   return artGroups[group]?.[key]||'art/'+group+'/'+key+'.webp'
+ }
+ let actors=[],faces={};
  function loadArt(){
+   const id=String(!cover&&isMap()&&!actors.length?'map-'+s.active:currentBg);
+   if(scenery.dataset.scene!==id){
+     scenery.dataset.scene=id;
+     scenery.src=asset('backdrops',id)
+   }
    screen.querySelectorAll('img[data-cast]').forEach(img=>{
-     const key=img.dataset.cast;
-     img.src=portraits?portraits[key]:'art/cast/'+key+'.webp'
+     img.src=asset('cast',img.dataset.cast)
+   });
+   screen.querySelectorAll('img[data-sheet]').forEach(img=>{
+     img.src=asset('expressions',img.dataset.sheet)
    })
  }
  function photo(key){
-   return '<img data-cast="'+key+'" alt="" draggable="false">'
+   const i=faces[key]||0;
+   const [cols,rows,x,y,w,h,width,height]=Direction.sheets[key];
+   // 顔だけを抜いた同一原画座標のセル。立ち絵と話者欄で同じものを使う。
+   const frame='left:'+x*100/width+'%;top:'+y*100/height+'%;width:'+w*100/width+'%;height:'+h*100/height+'%';
+   const sheet='width:'+cols*100+'%;height:'+rows*100+'%;left:'+(-100*(i%cols))+'%;top:'+(-100*Math.floor(i/cols))+'%';
+   const overlay=i?'<span class="expression" style="'+frame+'"><img data-sheet="'+key+'" alt="" draggable="false" style="'+sheet+'"></span>':'';
+   return '<span class="cel" data-cast="'+key+'" data-mood="'+i+'" style="aspect-ratio:'+width+'/'+height+'">'+
+     '<img data-cast="'+key+'" alt="" draggable="false">'+overlay+'</span>'
  }
  function badge(name){
    return '<span class="face" aria-hidden="true">'+photo(Cast.key(name,page().c))+'</span>'
@@ -63,7 +84,7 @@ const Game=(()=>{
     (has?btn('resume','つづきから <span>第'+Book.pages[last.pos].c+'章　›</span>','go'):'')+
     btn('new','はじめから <span>›</span>',has?'':'go')+btn('shelf','章から読む <span>›</span>')+
     '</div><div class="minor">'+btn('load','読込','flat')+btn('help','遊び方','flat')+btn('settings','設定','flat')+'</div>'+
-    '<small class="edition">ゲーム版 1.1　／　原作 第十一版</small></div>'
+    '<small class="edition">ゲーム版 1.2　／　原作 第十一版</small></div>'
  }
  function header(){
    const f=page(),e=zone();
@@ -156,6 +177,7 @@ const Game=(()=>{
    document.documentElement.style.setProperty('--size',opts.scale);
    currentBg=cover?0:s.active?Book.positions[s.active]:Book.stageOf(f);
    actors=cover?[]:s.active?Cast.conversation(zone(),prog().panel):Cast.story(f);
+   faces=cover?{}:s.active?Direction.conversation(zone(),prog().panel):Direction.story(f);
    stage.classList.toggle('closeup',actors.length>0);
    screen.innerHTML=cover?coverScreen():header()+(s.active?field():adv());pins();loadArt();
    paint(performance.now()/1000);
@@ -381,7 +403,9 @@ const Game=(()=>{
    if(ts-previousTick>=32&&!document.hidden){
      const dt=Math.min(.08,(ts-previousTick)/1000);previousTick=ts;
      if(isMap()&&!cover)move(dt);
-     if((!opts.still||isMap())&&!modal.open)paint(ts/1000)
+     const animated=!cover&&!actors.length&&!s.active&&
+       (currentBg===1||currentBg===38||page().c===6||page().c===48);
+     if(!modal.open&&!cover&&!actors.length&&(isMap()||animated&&!opts.still))paint(ts/1000)
    }
    requestAnimationFrame(loop)
  }
@@ -432,7 +456,7 @@ const Game=(()=>{
      const state=JSON.parse(await file.text());
      if(!Book.valid(state))throw Error();
      backup();dismiss();start(state)
-   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0または1.1で書き出したJSONを選んでください。')}
+   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0〜1.2で書き出したJSONを選んでください。')}
  });
  render();requestAnimationFrame(loop)
 })();

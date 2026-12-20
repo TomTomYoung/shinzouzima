@@ -11,7 +11,7 @@ function run(){
     innerHTML:'',open:false,style:{setProperty(){}},dataset:{},classList:{add(){},remove(){},toggle(){}},
     showModal(){this.open=true},close(){this.open=false},addEventListener(){},querySelectorAll(){return []}
   });
-  const nodes=Object.fromEntries(['screen','stage','targets','modal','mapinfo','notice','memo'].map(k=>[k,element()]));
+  const nodes=Object.fromEntries(['screen','stage','scenery','targets','modal','mapinfo','notice','memo'].map(k=>[k,element()]));
   nodes.world=canvas(512,288);nodes.world.addEventListener=()=>{};
   const document={getElementById:k=>nodes[k]||null,documentElement:element(),querySelector:()=>element(),
     createElement:k=>k==='canvas'?canvas(512,288):element(),addEventListener(k,h){handlers[k]=h}};
@@ -82,8 +82,8 @@ test('all chapters reached by advancing from the opening to the end, then all 26
  step('visits');for(let i=1;i<=26;i++){step('replay:'+i,'leave','menu','visits')}
  step('close','next','fig:G55');assert.match(text(),/巻末へ/)
 });
-test('paper experiments, all cue references and 39 background definitions draw without invalid inputs',()=>{
+test('paper experiments, all cue references and 52 background definitions draw without invalid inputs',()=>{
  const {env}=run();
- vm.runInContext('for(let i=0;i<=39;i++) Art.draw(document.getElementById("world"),i,1,120,.5,0);for(let s of SCENES.slice(1)) for(let p of s.people) Art.icon(document.createElement("canvas"),p.name,s.id);',env)
+ vm.runInContext('for(let i=0;i<=51;i++) Art.draw(document.getElementById("world"),i,1,120,.5,0);for(let s of SCENES.slice(1)) for(let p of s.people) Art.icon(document.createElement("canvas"),p.name,s.id);',env)
 });
 

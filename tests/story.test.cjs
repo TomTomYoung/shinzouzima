@@ -26,7 +26,7 @@ test('4,440 paragraphs survive page breaks with every punctuation mark in order'
       built[p-1]+=f.text;assert.ok(f.text&&f.text.length<=115)
     }
     if(f.gate)anchors++;
-    assert.ok(Book.stageOf(f)>0&&Book.stageOf(f)<=39)
+    assert.ok(Book.stageOf(f)>0&&Book.stageOf(f)<=51)
   }while(Book.step(s));
   assert.equal(c,48);assert.equal(STORY.length,49);assert.equal(p,4440);assert.equal(anchors,26);
   assert.deepEqual(built,Array.from(STORY.slice(1).flat()));assert.ok(s.ended);
