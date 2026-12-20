@@ -91,6 +91,9 @@ header{position:relative;z-index:1;padding:clamp(12px,2.8dvh,32px) 3.4%;justify-
 .folio{font:normal .8em/1.4 Georgia,serif;color:#e1e8e5;letter-spacing:.08em;padding-left:.4em}
 .folio i{color:#ebd098;margin:0 .24em}
 #stage[data-mode=adv] .bar button{padding:0 .85em;min-height:44px;color:inherit;text-shadow:inherit}
+@media(min-width:1001px) and (min-height:501px){
+ #stage[data-mode=adv] .bar [data-action=fast] span{min-width:3.15em}
+}
 #stage[data-mode=adv] .bar .icon{width:1.35em;height:1.35em;filter:drop-shadow(0 1px 3px #00131f)}
 #stage[data-mode=adv] .bar button:before{display:none}
 #stage[data-mode=adv] .bar [data-action=history]:before,

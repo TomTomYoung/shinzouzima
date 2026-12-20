@@ -21,7 +21,9 @@ function run(){
   };
   const document={getElementById:k=>nodes[k]||null,documentElement:element(),querySelector:select,
     createElement:k=>k==='canvas'?canvas(512,288):element(),addEventListener(k,h){handlers[k]=h}};
-  const env=vm.createContext({document,window:element(),performance:{now:()=>time},localStorage:{
+  const window=element();
+  window.addEventListener=(k,h)=>handlers[k]=h;
+  const env=vm.createContext({document,window,performance:{now:()=>time},localStorage:{
     setItem:(k,v)=>store[k]=v,getItem:k=>store[k]||null
   },requestAnimationFrame:f=>{raf=f},setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},console});
   function tick(dt=50){time+=dt;raf(time)}
@@ -36,8 +38,62 @@ function run(){
   };
   const step=(...cmds)=>cmds.forEach(k=>click(k));
   const choose=(id)=>{click(id);for(let i=0;i<77&&nodes.targets.innerHTML;i++)tick()};
-  return {nodes,state,click,button,text,step,tick,choose,env}
+  return {nodes,state,click,button,text,step,tick,choose,env,handlers}
 }
+test('fast forward stops on all 26 exploration entrances, chapter starts and the final screen',()=>{
+  const {step,tick,click,env,state,button,nodes}=run();
+  const {gates,starts,pages}=vm.runInContext('Book',env);
+  for(const pos of [...gates.slice(1),...starts.slice(2),pages.length-1]){
+    click('jump:'+(pos-1),true);
+    step('fast');tick(101);tick(500);
+    assert.equal(state().pos,pos);
+    assert.equal(state().best,pos);
+    assert.equal(state().ended,false);
+    if(pages[pos].gate){
+      step('enter');assert.equal(state().active,pages[pos].gate);
+      assert.equal(button(/^fast$/),undefined);
+      step('leave');assert.equal(state().pos,pos);
+    }
+    if(pos!==pages.length-1){
+      step('fast');tick(110);assert.equal(state().pos,pos+1)
+    }
+  }
+  assert.ok(!nodes.modal.open);
+  step('next');assert.ok(state().ended&&nodes.modal.open)
+});
+test('fast forward is silent, interruptible, and mutually exclusive with auto',()=>{
+  const {step,tick,state,text,env,handlers}=run(),sources=audio(env);
+  step('new','volume','auto','fast');
+  assert.match(text(),/data-action="fast"[^>]*class="playing"/);
+  assert.doesNotMatch(text(),/class="playing" data-action="auto"/);
+  for(let i=0;i<10;i++)tick(110);
+  assert.equal(state().pos,10);assert.equal(sources.length,0);
+  handlers.pointerdown();tick(600);assert.equal(state().pos,10);
+  handlers.pointerup();step('fast');tick(600);assert.equal(state().pos,10);
+  step('fast');tick(120);step('next');tick(500);assert.equal(state().pos,11);
+  step('fast','history');tick(900);assert.equal(state().pos,11);
+  assert.match(text(),/listen:1\.10/);
+  step('close','fast','auto');tick(150);assert.equal(state().pos,11);
+  assert.match(text(),/class="playing" data-action="auto"/);
+  step('fast');handlers.blur();tick(600);assert.equal(state().pos,11);
+  step('fast');env.document.hidden=true;handlers.visibilitychange();
+  env.document.hidden=false;handlers.visibilitychange();tick(600);assert.equal(state().pos,11)
+});
+test('hold Ctrl to advance, release to stop, ignore shortcuts and repeats at an entrance',()=>{
+  const {step,tick,state,env,handlers,click}=run();
+  const ctrl={key:'Control',ctrlKey:true};
+  step('new');handlers.keydown(ctrl);tick(180);handlers.keyup(ctrl);tick(500);
+  handlers.keydown(ctrl);handlers.keydown({key:'s',ctrlKey:true});tick(600);handlers.keyup(ctrl);
+  assert.equal(state().pos,0);
+  handlers.keydown(ctrl);tick(310);tick(120);tick(120);handlers.keyup(ctrl);tick(300);
+  assert.equal(state().pos,2);
+  const pier=vm.runInContext('Book.gates[2]',env);
+  click('jump:'+(pier-1),true);handlers.keydown(ctrl);tick(310);tick(120);
+  handlers.keydown({...ctrl,repeat:true});tick(600);tick(200);handlers.keyup(ctrl);
+  assert.equal(state().pos,pier);
+  step('enter');handlers.keydown(ctrl);tick(600);tick(500);handlers.keyup(ctrl);
+  assert.equal(state().active,2)
+});
 test('cover, save/load, walking through five steps, dialogue, notebook, replay and return',()=>{
   const {step,text,state,click,choose,nodes,tick}=run();
   step('new');assert.match(text(),/空と海/);step('next','back','menu','save','store:1','menu','shelf','sample:2');
