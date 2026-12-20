@@ -119,11 +119,11 @@ button.discover:hover:not(:disabled){background:#174252}
 }
 #reading .copy:focus-visible{outline:1px solid var(--brass);outline-offset:4px}
 #reading .turn{
- position:relative;align-self:end;grid-column:2;display:grid;place-items:center;
+ position:relative;align-self:end;grid-column:2;display:flex;justify-content:center;align-items:center;
  width:var(--turn);height:var(--turn);min-height:0;padding:0;gap:0;
  color:#ffe0a3;border-radius:50%;border:1px solid #ffde9a90;background:#0a263642
 }
-#reading .turn .icon{width:48%;height:48%;stroke-width:1.9}
+#reading .turn .icon{width:calc(var(--turn)*.62);height:calc(var(--turn)*.62);stroke-width:1.7}
 #reading .turn:hover{color:#082536;background:var(--brass)}
 #reading .turn span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 #reading .finish span{position:absolute;top:-1.8em;width:max-content;height:auto;clip-path:none;color:#ffdfa4;text-shadow:0 1px 3px #00131f}

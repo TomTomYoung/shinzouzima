@@ -163,3 +163,23 @@ test('the island simulation is a hypothesis and Wataru’s slip is number two',(
   assert.match(STORY[22][72],/二枚目/);assert.match(Lab.caption(16,2),/二枚目/);
   assert.match(experiment(16,2,{}),/x="63"[^>]*fill="#a34930"/);
 });
+test('a missing startup dependency retries once, without looping on a reload or offline',()=>{
+  for(const file of [read('index.html'),require('../tools/pack.cjs')()]){
+    const recovery=file.match(/<script data-recovery>([\s\S]+?)<\/script>/)[1];
+    function boot(type,protocol,ready){
+      let attempts=0,button;
+      const status={append(b){button=b}};
+      vm.runInNewContext(recovery,{
+        location:{protocol,reload(){attempts++}},performance:{getEntriesByType:()=>[{type}]},
+        document:{getElementById:()=>ready?null:status,createElement:()=>({})}
+      });
+      return {attempts:()=>attempts,button}
+    }
+    assert.equal(boot('navigate','https:',true).attempts(),0);
+    assert.equal(boot('navigate','https:',false).attempts(),1);
+    for(const check of [boot('reload','https:',false),boot('navigate','file:',false)]){
+      assert.equal(check.attempts(),0);
+      check.button.onclick();assert.equal(check.attempts(),1)
+    }
+  }
+});
