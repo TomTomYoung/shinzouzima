@@ -36,10 +36,26 @@ const Game=(()=>{
    $('.modal-body').scrollTop=0
  }
  function dismiss(){if(modal.open)modal.close()}
- function updateFaces(){
-   screen.querySelectorAll('.face').forEach(n=>Art.icon(n,n.dataset.face,s.active))
+ const packed=el('cast-data');
+ const portraits=packed?JSON.parse(packed.textContent):null;
+ let actors=[];
+ function loadArt(){
+   screen.querySelectorAll('img[data-cast]').forEach(img=>{
+     const key=img.dataset.cast;
+     img.src=portraits?portraits[key]:'art/cast/'+key+'.webp'
+   })
  }
- function badge(name){return '<canvas class="face" aria-hidden="true" width="64" height="64" data-face="'+esc(name)+'"></canvas>'}
+ function photo(key){
+   return '<img data-cast="'+key+'" alt="" draggable="false">'
+ }
+ function badge(name){
+   return '<span class="face" aria-hidden="true">'+photo(Cast.key(name,page().c))+'</span>'
+ }
+ function closeup(){
+   if(!actors.length)return '';
+   return '<div class="portraits" aria-hidden="true">'+actors.map(id=>
+     '<div class="actor">'+photo(id)+'</div>').join('')+'</div>'
+ }
  function coverScreen(){
    const last=get('auto'),has=Book.valid(last);
    return '<div id="cover"><div class="stamp"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18"/><path d="M5 22l8-6 7 4 8-8 8 11M7 26q5-4 11 0t14 0M12 30h15"/></svg>長編推理アドベンチャー</div>'+
@@ -47,7 +63,7 @@ const Game=(()=>{
     (has?btn('resume','つづきから <span>第'+Book.pages[last.pos].c+'章　›</span>','go'):'')+
     btn('new','はじめから <span>›</span>',has?'':'go')+btn('shelf','章から読む <span>›</span>')+
     '</div><div class="minor">'+btn('load','読込','flat')+btn('help','遊び方','flat')+btn('settings','設定','flat')+'</div>'+
-    '<small class="edition">ゲーム版 1.0　／　原作 第十一版</small></div>'
+    '<small class="edition">ゲーム版 1.1　／　原作 第十一版</small></div>'
  }
  function header(){
    const f=page(),e=zone();
@@ -67,7 +83,7 @@ const Game=(()=>{
    const f=page(),cue=Sound.cues[f.c+'.'+f.p];
    if(f.fig)return '<div class="plate box"><div class="figure" data-action="fig:'+f.fig.key+'">'+f.fig.svg+'</div><div class="prompt">図を押すと拡大できます</div>'+readControls()+'</div>';
    const style=STORY[f.c][f.p-1].startsWith('『')?'声・記録':STORY[f.c][f.p-1].startsWith('〈')?'表示':STORY[f.c][f.p-1].startsWith('「')?'会話':f.c===31?'手紙':'地の文';
-   return '<div id="surface" data-action="next"></div><section class="box" id="reading"><div class="chapter"><b>'+style+'</b><span>'+f.p+' / '+STORY[f.c].length+'</span></div>'+
+   return '<div id="surface" data-action="next">'+closeup()+'</div><section class="box" id="reading"><div class="chapter"><b>'+style+'</b><span>'+f.p+' / '+STORY[f.c].length+'</span></div>'+
     '<p class="copy" tabindex="0" data-action="next">'+esc(f.text)+'</p>'+
     (cue&&!f.part?btn('cue','♪　'+cue[0]+'　もう一度','cue'):'')+readControls()+progress()+'</section>'
  }
@@ -108,14 +124,14 @@ const Game=(()=>{
        (Book.special(s,k)>=0?btn('talk:'+k+':bonus','もうひと言','bright'):'')+
        btn('endpanel','戻る')+'</div>'
    }else if(m.type==='talk'){
-     const name=m.kind==='bonus'&&n===6?(m.turn?'玉麻呂と幸成':'幸成'):(m.turn?m.name:'玉麻呂');
+     const name=m.kind==='bonus'&&n===6?(m.turn?'玉麻呂と幸成':'幸成'):(m.turn?z.people[m.k].name:'玉麻呂');
      const more=!m.turn?btn('reply','返事を待つ　›','go'):btn('person:'+m.k,'話題を選ぶ')+btn('endpanel','戻る','go');
-     panel='<div class="voice">'+badge(name==='玉麻呂と幸成'?'玉麻呂':name)+'<div><h3>'+name+'</h3><p class="speech">'+esc(m.turn?m.a:m.q)+'</p></div></div><div class="row">'+more+'</div>'
+     panel='<div class="voice">'+badge(name==='玉麻呂と幸成'?'玉麻呂':name)+'<div><h3>'+esc(name)+'</h3><p class="speech">'+esc(m.turn?m.a:m.q)+'</p></div></div><div class="row">'+more+'</div>'
    }
    const info=n===2?'線から '+r.step+' 歩　'+(r.overlay?'心守では透子は船':''):isMap()?'地面を押して歩く　／　人や物を選ぶ':'';
    const pic=!isMap()&&!m&&[8,9,10,14,15,16,17,19,20,21,23,24,26].includes(n)?Book.pages.slice(0,s.pos+1).reverse().find(f=>f.c===z.c&&f.fig)?.fig:null;
-   return (info?'<div id="mapinfo" class="tray">'+info+'</div>':'')+
-     (pic?'<div class="figure" id="illustration" data-action="fig:'+pic.key+'">'+pic.svg+'</div>':'<div id="surface" class="clear"></div>')+
+   return (info&&!actors.length?'<div id="mapinfo" class="tray">'+info+'</div>':'')+
+     (pic?'<div class="figure" id="illustration" data-action="fig:'+pic.key+'">'+pic.svg+'</div>':'<div id="surface" class="clear">'+closeup()+'</div>')+
      '<section id="explore" class="box '+(m?'':'idle')+'">'+panel+'</section>'
  }
  function pins(){
@@ -130,8 +146,8 @@ const Game=(()=>{
  }
  function paint(t){
    const f=page(),n=cover?0:s.active;
-   Art.draw(world,currentBg,cover?0:f.c,cover?0:f.p,opts.still?0:t,n);
-   if(n&&isMap())Art.sprite(world,n,prog(),t,phase,dir,prog().high,prog().overlay)
+   Art.draw(world,currentBg,cover?0:f.c,cover?0:f.p,opts.still?0:t,n,actors.length>0);
+   if(n&&isMap()&&!actors.length)Art.sprite(world,n,prog(),t,phase,dir,prog().high,prog().overlay)
  }
  function render(play=false){
    clearTimeout(timer);walk=null;keys.clear();phase=dir=0;
@@ -139,7 +155,9 @@ const Game=(()=>{
    const f=page();
    document.documentElement.style.setProperty('--size',opts.scale);
    currentBg=cover?0:s.active?Book.positions[s.active]:Book.stageOf(f);
-   screen.innerHTML=cover?coverScreen():header()+(s.active?field():adv());pins();updateFaces();
+   actors=cover?[]:s.active?Cast.conversation(zone(),prog().panel):Cast.story(f);
+   stage.classList.toggle('closeup',actors.length>0);
+   screen.innerHTML=cover?coverScreen():header()+(s.active?field():adv());pins();loadArt();
    paint(performance.now()/1000);
    if(!cover){
      Sound.scene(f.c);
@@ -414,7 +432,7 @@ const Game=(()=>{
      const state=JSON.parse(await file.text());
      if(!Book.valid(state))throw Error();
      backup();dismiss();start(state)
-   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0で書き出したJSONを選んでください。')}
+   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0または1.1で書き出したJSONを選んでください。')}
  });
  render();requestAnimationFrame(loop)
 })();

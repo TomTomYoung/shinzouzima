@@ -13,7 +13,7 @@ strong{color:var(--brass)}small{font-size:.84rem;color:#c7d9d9}
 #stage{width:min(100vw,185vh);height:min(100vh,70vw);height:min(100dvh,70vw);position:relative;isolation:isolate;overflow:hidden;background:var(--ink)}
 #frame,#screen,#fade,#targets,#world{position:absolute;inset:0;width:100%;height:100%}
 #frame{z-index:-3}#fade{pointer-events:none;z-index:-1;background:linear-gradient(#041a2885,transparent 23%,transparent 46%,#0a1c29af)}
-#world,canvas.face{image-rendering:pixelated}
+#world{image-rendering:pixelated}
 #screen{display:flex;flex-direction:column;pointer-events:none}
 #screen>*{pointer-events:auto}#targets{pointer-events:none}#targets button{pointer-events:auto}
 #stage[data-mode=cover] #fade{background:linear-gradient(90deg,#041927ea,#0821309a 30%,transparent 67%),linear-gradient(transparent 65%,#0316227d)}
@@ -142,3 +142,33 @@ select{background:#183846}button.entry{display:block;width:100%;text-align:left;
  .labboard p,#explore .speech{font-size:16px}
 }
 
+
+/* 対話中は背景だけをぼかし、人物の原画を本文の上端まで見せる。 */
+#stage.closeup #world{filter:blur(3px) brightness(.79);cursor:default}
+.closeup #surface{position:relative}
+.portraits{position:absolute;inset:0;pointer-events:none;display:flex;justify-content:center;overflow:hidden;container-type:size}
+.actor{position:relative;flex:none;width:min(48%,83cqh);height:100%}
+.actor img,.face img{position:absolute;left:50%;transform:translateX(-50%);height:244%;width:auto;top:1%;user-select:none}
+.actor img{max-height:145cqw;filter:drop-shadow(0 5px 8px #09202c50)}
+.actor img[data-cast=tamamaro]{height:184%;top:17%;max-height:116cqw}
+.actor img[data-cast=yukinari]{height:100%;max-height:74cqw;bottom:0;top:auto}
+.actor:only-child{width:100%}
+.actor:only-child img{max-height:224cqw}
+.actor:only-child img[data-cast=yukinari]{max-height:79cqw}
+.face{display:block;position:relative;overflow:hidden;background:linear-gradient(#92bfb6,#4c777e)}
+.face img{height:500%}
+.face img[data-cast=tamamaro]{height:286%}
+.face img[data-cast=yukinari]{height:163%}
+@media(max-aspect-ratio:10/9){
+ #stage.closeup[data-mode=field] #screen{display:flex;overflow:hidden}
+ #stage.closeup[data-mode=field] #frame{inset:0;width:100%;height:100%}
+ #stage.closeup[data-mode=field] #world{width:auto}
+ #stage.closeup[data-mode=field] header{height:auto;flex:none}
+ #stage.closeup[data-mode=field] #surface{height:auto}
+ #stage.closeup[data-mode=field] #explore{min-height:0;max-height:58%;margin:0 3% 3%;border-radius:5px}
+ .actor{width:48%}
+ .actor img{height:min(225%,141cqw);top:max(1%,100% - 141cqw)}
+ .actor img[data-cast=tamamaro]{height:min(172%,107cqw);top:max(17%,100% - 107cqw)}
+ .actor:only-child img{height:min(238%,210cqw);top:1%}
+ .actor:only-child img[data-cast=yukinari]{height:min(100%,83cqw);top:auto}
+}
