@@ -6,11 +6,11 @@
 
 ![第3章の桟橋。黄色い線を越え、船へ向かう玉麻呂。](docs/pier.png)
 
-小説『心臓島の殺人』第11版をもとにした、五日間の推理アドベンチャー。ゲーム版 1.4。殺人と死に関する描写があります。
+小説『心臓島の殺人』第11版をもとにした、五日間の推理アドベンチャー。ゲーム版 1.4.1。殺人と死に関する描写があります。
 
 ## 遊ぶ
 
-[公開版をブラウザで遊ぶ](https://tomtomyoung.github.io/shinzouzima/?v=1.4.0)
+[公開版をブラウザで遊ぶ](https://tomtomyoung.github.io/shinzouzima/?v=1.4.1)
 
 [ゲーム一式をダウンロード](https://github.com/TomTomYoung/shinzouzima/archive/refs/heads/main.zip)して展開し、フォルダーの中の **index.html** をブラウザで開いてください。インストールやサーバーは不要です。初期設定は消音です。右上のスピーカーで音楽と効果音を切り替えます。
 

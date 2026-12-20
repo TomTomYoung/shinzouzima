@@ -110,7 +110,7 @@ const Game=(()=>{
     (has?btn('resume','つづきから <small>第'+Book.pages[last.pos].c+'章</small>'+arrow,'go'):'')+
     btn('new','はじめから'+arrow,has?'':'go')+btn('shelf','章から読む'+arrow)+
     '</div><div class="minor">'+btn('load',label('load','読込'),'flat')+btn('help',label('help','遊び方'),'flat')+btn('settings',label('settings','設定'),'flat')+'</div>'+
-    '<small class="edition">ゲーム版 1.4　／　原作 第十一版</small></div>'
+    '<small class="edition">ゲーム版 1.4.1　／　原作 第十一版</small></div>'
  }
  const autoLabel=()=>auto?label('pause','停止'):label('play','自動');
  function header(){
