@@ -1,6 +1,6 @@
 // Cues are paired with captions. Each event is [offset in seconds, Hz, length, timbre].
 const Sound=(()=>{
-  let ctx,bus,mix,timer,theme=-1,beat=0,grace=0,level=.45,muted=true;
+  let ctx,bus,mix,theme=-1,beat=0,grace=0,level=.45,muted=true,previewEnd;
   const bell=[0,268,.18],horn=[[0,218,.33],[.46,218,.33],[.92,218,.33],[1.38,177,.5,'bend']];
   const tap=[[0,665,.085],[.16,630,.085]],hi=[0,912,.24],lo=[0,562,.24];
   const festival=[0,2,4,7,9,7,4,2,0,4,7,9,7,4,2,0].map((m,k)=>[k*.25,524*2**(m/12),.22,'sine']);
@@ -27,7 +27,7 @@ const Sound=(()=>{
   const music=[[0,7,14,16,12,9,7,2],[0,4,7,14,7,4,11,9],[0,7,10,14,5,7,12,10],[0,3,10,7,0,2,7,5],
     [0,7,13,12,3,7,12,7],[0,5,6,5,0,7,8,12],[0,4,9,11,12,9,4,7],[0,7,9,14,12,4,0,7],[0,7,16,14,9,7,4,2],[0,2,4,7,9,7,4,2]];
   function osc(dest,hz,start,duration,mode='triangle',gain=.13){
-    if(!ctx||muted||ctx.state!=='running')return;
+    if(!ctx||ctx.state==='closed')return;
     const a=ctx.currentTime+start, v=ctx.createGain();
     let o;
     if(mode==='noise'){
@@ -40,15 +40,49 @@ const Sound=(()=>{
     }
     v.gain.setValueAtTime(.0001,a);v.gain.linearRampToValueAtTime(gain,a+Math.min(.025,duration*.24));
     v.gain.exponentialRampToValueAtTime(.0001,a+duration);
-    o.connect(v);v.connect(dest);o.start(a);o.stop(a+duration+.01)
+    o.connect(v);v.connect(dest);o.start(a);o.stop(a+duration+.01);
+    return o
   }
-  function stop(){
-    if(bus){bus.disconnect();bus=null}grace=0
+  function stop(ok=true){
+    if(bus){bus.disconnect();bus=null}grace=0;
+    const end=previewEnd;previewEnd=null;
+    if(end)end(ok)
   }
-  function play(list){
-    stop();if(!ctx||muted)return;
-    bus=ctx.createGain();bus.connect(mix);
-    for(const [a,f,d,m] of list){osc(bus,f,a,d,m,.29);grace=ctx.currentTime+a+d+.5}
+  function play(list,done){
+    stop();if(!ctx||(muted&&!done))return;
+    const channel=bus=ctx.createGain();
+    // 明示的な試聴だけが、消音中に音楽のミキサーを通らず鳴る。
+    if(muted)channel.gain.value=.35;
+    channel.connect(muted?ctx.destination:mix);
+    let last,until=0;
+    for(const [a,f,d,m] of list){
+      const note=osc(channel,f,a,d,m,.29);
+      if(a+d>=until){until=a+d;last=note}
+    }
+    grace=ctx.currentTime+until+.5;
+    if(done){
+      previewEnd=done;
+      last.onended=()=>{if(bus===channel)stop()}
+    }
+  }
+  function enable(){
+    if(!ctx){
+      ctx=new (window.AudioContext||window.webkitAudioContext)();
+      mix=ctx.createGain();mix.connect(ctx.destination);
+      setInterval(motif,900)
+    }
+    return ctx.resume()
+  }
+  function preview(key,done){
+    try{
+      const ready=enable();
+      play(cues[key][1],done);
+      const channel=bus;
+      ready.catch(()=>{if(bus===channel)stop(false)})
+    }catch{
+      if(previewEnd)stop(false);
+      else{stop();done(false)}
+    }
   }
   function motif(){
     if(muted||theme<0||document.hidden||grace>ctx.currentTime)return;
@@ -60,9 +94,7 @@ const Sound=(()=>{
     level=vol;muted=level===0;
     if(muted){stop();if(mix)mix.gain.value=0;return}
     try{
-      if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();mix=ctx.createGain();mix.connect(ctx.destination);
-        timer=setInterval(motif,900)}
-      ctx.resume().catch(()=>{});mix.gain.value=level
+      enable().catch(()=>{});mix.gain.value=level
     }catch{muted=true}
   }
   function scene(c){const next=!c?-1:c===2||c===18||c===33?9:[3,7,12,16,23,26,33,39,48].findIndex(l=>c<=l);
@@ -75,6 +107,6 @@ const Sound=(()=>{
       '21.0':[hi],'21.2':[lo],'21.4':cues['30.74'][1],'21.5':[bell],'21.6':cues['19.85'][1],'21.7':cues['19.86'][1]})[n+'.'+i];
     play(key||[])
   }
-  return {cues,play,set,stop,scene,lab}
+  return {cues,play,set,stop,scene,lab,preview}
 })();
 
