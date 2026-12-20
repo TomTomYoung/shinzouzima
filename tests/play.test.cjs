@@ -4,7 +4,13 @@ const fs=require('node:fs'),path=require('node:path'),test=require('node:test'),
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const scripts=[...read('index.html').matchAll(/<script src="([^"]+)"/g)].map(m=>m[1].split('?')[0]);
 function run(){
-  let time=0,raf,store={},handlers={};
+  let time=0,raf,store={},handlers={},serial=0;
+  const pending=new Map();
+  function runTimer(){
+    assert.equal(pending.size,1);
+    const [id,t]=pending.entries().next().value;
+    pending.delete(id);time+=t.delay;t.fn()
+  }
   const mocks=new Proxy({createLinearGradient(){return {addColorStop(){}}}},{get:(o,k)=>o[k]||(()=>{})});
   const canvas=(width,height)=>process.env.DRAW?require('@napi-rs/canvas').createCanvas(width,height):{getContext:()=>mocks};
   const element=()=>({
@@ -25,7 +31,8 @@ function run(){
   window.addEventListener=(k,h)=>handlers[k]=h;
   const env=vm.createContext({document,window,performance:{now:()=>time},localStorage:{
     setItem:(k,v)=>store[k]=v,getItem:k=>store[k]||null
-  },requestAnimationFrame:f=>{raf=f},setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},console});
+  },requestAnimationFrame:f=>{raf=f},setInterval(){},clearInterval(){},setTimeout(fn,delay){pending.set(++serial,{fn,delay});return serial},
+    clearTimeout(k){pending.delete(k)},console});
   function tick(dt=50){time+=dt;raf(time)}
   function boot(){for(const f of scripts)vm.runInContext(read(f),env,{filename:f})}
   boot();
@@ -38,21 +45,64 @@ function run(){
   };
   const step=(...cmds)=>cmds.forEach(k=>click(k));
   const choose=(id)=>{click(id);for(let i=0;i<77&&nodes.targets.innerHTML;i++)tick()};
-  return {nodes,state,click,button,text,step,tick,choose,env,handlers}
+  return {nodes,state,click,button,text,step,tick,choose,env,handlers,pending,runTimer}
 }
-test('fast forward stops on all 26 exploration entrances, chapter starts and the final screen',()=>{
+test('auto reads the preceding text or figure, enters each of the 26 scenes and waits for an explicit exit',()=>{
+  const {step,tick,click,env,state,text,button,pending,runTimer}=run();
+  const {gates}=vm.runInContext('Book',env);
+  assert.equal(gates.length-1,26);
+  for(const [id,pos] of gates.entries()){
+    if(!id)continue;
+    click('jump:'+(pos-1),true);
+    step('auto');runTimer();
+    assert.equal(state().pos,pos);
+    assert.match(text(),/探索へ/);
+    assert.doesNotMatch(text(),/この辺を見る/);
+    runTimer();
+    assert.equal(state().active,id);
+    assert.equal(pending.size,0);
+    assert.equal(button(/^(auto|fast|next)$/),undefined);
+    tick(60000);assert.equal(state().pos,pos);
+    step('advance');assert.equal(state().active,0);assert.equal(state().pos,pos+1);
+    assert.equal(pending.size,0)
+  }
+});
+test('review and resume keep the exploration state, including new topics',()=>{
+  const {step,click,env,state,text,runTimer,handlers,pending}=run();
+  const pos=vm.runInContext('Book.gates[1]',env);
+  click('jump:'+pos,true);
+  step('next','person:1','talk:1:base','reply','endpanel');
+  assert.doesNotMatch(text(),/新しい話題/);
+  step('object:1','endpanel');
+  assert.match(text(),/新しい話題/);
+  handlers.keydown({key:'Escape',preventDefault(){}});
+  assert.equal(state().active,0);assert.equal(state().pos,pos);
+  step('auto');runTimer();
+  assert.equal(state().active,1);assert.equal(pending.size,0);
+  step('menu','home','resume');assert.match(text(),/新しい話題/);
+  step('person:1','talk:1:extra','reply','endpanel');
+  assert.doesNotMatch(text(),/新しい話題/);
+  step('advance');assert.equal(state().pos,pos+1)
+});
+test('fast forward enters all 26 scenes and stops at chapter starts and the final screen',()=>{
   const {step,tick,click,env,state,button,nodes}=run();
   const {gates,starts,pages}=vm.runInContext('Book',env);
   for(const pos of [...gates.slice(1),...starts.slice(2),pages.length-1]){
     click('jump:'+(pos-1),true);
     step('fast');tick(101);tick(500);
+    if(pages[pos-1].gate){ // 第11章末の図18からは、探索を終えて第12章へ移る
+      assert.equal(state().active,pages[pos-1].gate);
+      step('advance');tick(500)
+    }
     assert.equal(state().pos,pos);
     assert.equal(state().best,pos);
     assert.equal(state().ended,false);
     if(pages[pos].gate){
-      step('enter');assert.equal(state().active,pages[pos].gate);
+      assert.equal(state().active,pages[pos].gate);
       assert.equal(button(/^fast$/),undefined);
       step('leave');assert.equal(state().pos,pos);
+      step('fast');tick(110);assert.equal(state().active,pages[pos].gate);
+      step('advance');assert.equal(state().pos,pos+1);continue
     }
     if(pos!==pages.length-1){
       step('fast');tick(110);assert.equal(state().pos,pos+1)
@@ -91,7 +141,7 @@ test('hold Ctrl to advance, release to stop, ignore shortcuts and repeats at an 
   click('jump:'+(pier-1),true);handlers.keydown(ctrl);tick(310);tick(120);
   handlers.keydown({...ctrl,repeat:true});tick(600);tick(200);handlers.keyup(ctrl);
   assert.equal(state().pos,pier);
-  step('enter');handlers.keydown(ctrl);tick(600);tick(500);handlers.keyup(ctrl);
+  assert.equal(state().active,2);handlers.keydown(ctrl);tick(600);tick(500);handlers.keyup(ctrl);
   assert.equal(state().active,2)
 });
 test('cover, save/load, walking through five steps, dialogue, notebook, replay and return',()=>{
@@ -117,13 +167,15 @@ test('cover, save/load, walking through five steps, dialogue, notebook, replay a
 });
 test('all chapters reached by advancing from the opening to the end, then all 26 scenes replayed',()=>{
  const {step,text,state,click,choose,nodes,button,env,tick}=run();
+ const pages=vm.runInContext('Book.pages',env);
  step('new');let n=0,seen=0,art=0,count=0,budget=6000;
  do{
    let f=state();assert.ok(--budget>0,"controller did not advance at page "+f.pos);
    if(nodes.modal.open)break;
-   const current=button(/^enter$/);
-   if(current){
-     n++;step('enter');assert.equal(state().active,n);
+   if(button(/^fig:/))art++;
+   if(pages[f.pos].gate){
+     assert.match(text(),/探索へ/);
+     n++;step('next');assert.equal(state().active,n);
      const who=vm.runInContext('SCENES['+n+']',env);
      const labs=vm.runInContext('Lab.size('+n+')',env);
      step('lab');for(let j=0;j<labs;j++){step('seek:'+j);if(!button(/^endpanel$/)){for(let t=0;t<41;t++)tick();step('lab')}}
@@ -134,9 +186,8 @@ test('all chapters reached by advancing from the opening to the end, then all 26
      for(let i=0;i<who.people.length;i++){
        choose('person:'+i);step('talk:'+i+':base','reply','person:'+i,'talk:'+i+':extra','reply','endpanel');count+=2;
      }
-     step('leave');assert.equal(state().pos,f.pos)
+     step('advance');assert.equal(state().pos,f.pos+1);continue
    }
-   if(button(/^fig:/))art++;
    click('next')
  }while(!nodes.modal.open);
  assert.equal(n,26);assert.equal(art,54);assert.equal(count,80);assert.equal(seen,94);
