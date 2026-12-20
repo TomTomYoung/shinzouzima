@@ -1,0 +1,155 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const root=path.join(__dirname,'..');
+const read=file=>fs.readFileSync(path.join(root,file),'utf8');
+const context=vm.createContext({});
+const scripts=[...read('index.html').matchAll(/script src="([^"]+)"/g)].map(m=>m[1]);
+for(const file of scripts){
+  const code=new vm.Script(read(file),{filename:file});
+  if(file!=='src/game.js')code.runInContext(context)
+}
+const {Book,STORY,FIGURES,SCENES,Lab,Art,Sound,experiment}=vm.runInContext('({Book,STORY,FIGURES,SCENES,Lab,Art,Sound,experiment})',context);
+const {pages,starts,gates}=Book;
+function play(i){
+  const s=Book.fresh(gates[i]);
+  assert.ok(Book.enter(s));assert.equal(s.active,i);
+  return s
+}
+function round(s){const copy=JSON.parse(JSON.stringify(s));assert.ok(Book.valid(copy));return copy}
+test('4,440 paragraphs survive page breaks with every punctuation mark in order',()=>{
+  let c=0,p=0,built=[],s=Book.fresh(),anchors=0;
+  do{
+    const f=pages[s.pos];c=f.c;
+    if(!f.fig){
+      if(!f.part){built.push('');p++}
+      built[p-1]+=f.text;assert.ok(f.text&&f.text.length<=115)
+    }
+    if(f.gate)anchors++;
+    assert.ok(Book.stageOf(f)>0&&Book.stageOf(f)<=39)
+  }while(Book.step(s));
+  assert.equal(c,48);assert.equal(STORY.length,49);assert.equal(p,4440);assert.equal(anchors,26);
+  assert.deepEqual(built,Array.from(STORY.slice(1).flat()));assert.ok(s.ended);
+  assert.equal(built.at(-1),'心臓島の殺人　了');
+  assert.ok(pages[starts[0]]===undefined);assert.ok(Book.valid(s));
+});
+test('54 in-story figures and seven epilogue figures, no unsafe image links',()=>{
+  assert.equal(FIGURES.length,61);assert.equal(new Set(FIGURES.map(f=>f.key)).size,61);
+  const body=pages.filter(f=>f.fig);
+  assert.equal(body.length,54);assert.equal(Book.pdf.length,7);
+  assert.deepEqual(Array.from(Book.pdf,f=>f.key),['G49','G50','G51','G52','G53','G54','G55']);
+  for(const f of FIGURES){
+    assert.ok(f.alt&&f.svg.startsWith('<svg'));assert.doesNotMatch(f.svg,/<script|href=|onload=/i);
+    assert.ok(STORY[f.c][f.p-1])
+  }
+  assert.equal(pages[gates[2]].fig.key,'G03');assert.equal(pages[gates[23]].fig.key,'G42')
+});
+test('26 entry and return anchors, chapter 11 crosses to chapter 12 only',()=>{
+  assert.equal(gates.length,27);
+  for(let i=1;i<=26;i++){
+    const z=SCENES[i],s=play(i),r=pages[s.pos+1];
+    assert.equal(pages[s.pos].c,z.c);assert.equal(pages[s.pos].p,z.p);
+    assert.equal(r.c,i===10?12:z.c);assert.equal(r.p,i===10?1:z.p+1);assert.ok(!r.part);
+    assert.equal(Book.step(round(s)),true);assert.ok(z.c<=39)
+  }
+  assert.equal(pages[gates[2]+1].text,'「船長さん、ほかのも取ってある？」')
+});
+test('94 observations, 80 conversations and all movable diagrams can be saved',()=>{
+  let looks=0,talks=0,walks=0;
+  for(let n=1;n<=26;n++){
+    let s=play(n),z=SCENES[n];
+    if(z.kind==='歩く'){
+      walks++;assert.equal(Art.maps[n].length,z.spots.length+z.people.length);
+      for(const [x,y] of Art.maps[n])assert.ok(x>=47&&x<=464&&y>=120&&y<=237)
+    }else assert.ok(!Art.maps[n]);
+    z.people.forEach((t,i)=>{
+      assert.ok(!Book.speak(s,i,'extra'));assert.ok(Book.speak(s,i));
+      s=round(s);Book.reply(s);s=round(s);talks++;
+      assert.equal(s.progress[n].panel.a,t.a);
+    });
+    z.spots.forEach((pair,k)=>{
+      assert.equal(pair.length,2);Book.visit(s,k);Book.visit(s,k);looks++;s=round(s);
+    });
+    z.people.forEach((t,i)=>{
+      assert.ok(Book.speak(s,i,'extra'));s=round(s);Book.reply(s);talks++;
+      assert.equal(s.progress[n].panel.a,t.a2)
+    });
+    assert.equal(s.notes.length,z.people.length*2+z.spots.length);
+    for(let j=0;j<Lab.size(n);j++){
+      assert.ok(Lab.heading(n,j)&&Lab.caption(n,j));
+      Lab.run(s,j-s.progress[n].act);s=round(s);
+      const svg=experiment(n,j,s.flags);assert.ok(svg.includes('<svg'));assert.doesNotMatch(svg,/NaN|undefined/)
+    }
+  }
+  assert.deepEqual([looks,talks,walks],[94,80,7]);
+});
+test('pier physical progress uses the longitudinal axis and stops at the rail',()=>{
+  let s=play(2),r=s.progress[2];
+  for(const y of [134,230,167])Book.track(s,193,y);
+  assert.equal(r.step,0);Book.track(s,999,154);assert.equal(r.step,5);assert.equal(r.x,393);
+  Book.track(s,193,154);assert.ok(!r.returned);
+  Lab.run(s,1);for(let i=0;i<6;i++){Book.track(s,193+40*i,185);assert.equal(r.step,i)}
+  Book.track(s,193,199);assert.equal(r.high,5);assert.ok(r.returned);assert.equal(Book.special(s,0),0)
+});
+test('eight conditional scenes and their echoes remain independent of the ending',()=>{
+  const actions=[
+    s=>{Lab.run(s,2);Lab.run(s,1)},
+    s=>{Book.visit(s,3);Book.speak(s,0);Book.reply(s)},
+    s=>{Book.visit(s,3);Book.visit(s,0)},
+    s=>{Book.speak(s,1);Book.reply(s)},
+    s=>Lab.run(s,2),s=>Lab.run(s,1),s=>Lab.run(s,1),
+    s=>{Book.visit(s,2);Lab.run(s,2)}
+  ];
+  Book.extras.forEach(([n,k,to],i)=>{
+    const s=play(n);assert.equal(Book.special(s,k),-1);
+    actions[i](s);assert.equal(Book.special(round(s),k),i);assert.ok(Book.speak(s,k,'bonus'));Book.reply(s);
+    Book.jump(s,gates[to]);Book.enter(s);
+    if(to===26)Book.visit(s,2);
+    if(to===18){Book.visit(s,0);Book.speak(s,2);Book.reply(s)}
+    assert.equal(Book.echo(round(s)).length,1);Book.jump(s,pages.length-1);Book.step(s);assert.ok(s.ended)
+  })
+});
+test('replay cannot read later records or mutate the parent run',()=>{
+  const s=play(2);Book.visit(s,0);Book.jump(s,gates[23]);Book.enter(s);Book.visit(s,2);
+  const original=JSON.stringify(s),r=Book.replay(s,2);
+  assert.ok(!r.progress[23]&&!r.ended);assert.equal(r.notes.length,1);assert.equal(r.best,gates[2]);
+  Book.visit(r,1);assert.equal(JSON.stringify(s),original);assert.equal(Book.replay(r,23),null);
+  assert.equal(Book.replay(s,26),null)
+});
+test('present people and preserved clues',()=>{
+  assert.deepEqual(Array.from(SCENES[17].people,x=>x.name),['透子']);
+  assert.equal(SCENES[25].people[0].name,'修');
+  assert.equal(SCENES[13].people[0].name,'透子');assert.match(SCENES[13].people[0].a,/【/);
+  assert.match(STORY[20][24],/まだ放さない/);assert.doesNotMatch(STORY[20][24],/もう一度引/);
+  assert.match(STORY[30][90],/爪/);assert.match(STORY[43][94],/いつ息/);
+  assert.equal(Lab.size(21),11);assert.match(Lab.caption(21,4),/写真/);assert.match(Lab.caption(21,10),/透子/);
+  assert.equal(Sound.cues['9.32'][1][1][0],12);
+  assert.equal(Sound.cues['47.1'][1].length,1);assert.equal(Sound.cues['47.88'][1].length,16);
+  assert.equal(Sound.cues['48.51'][1].length,2);
+  for(const id of Object.keys(Sound.cues))assert.ok(Book.parts.has(id));
+});
+test('reject invalid saves',()=>{
+  assert.ok(!Book.valid(null));assert.ok(!Book.valid({}));assert.ok(!Book.valid(Book.fresh(120000)));
+  const s=Book.fresh();s.active=2;assert.ok(!Book.valid(s))
+});
+
+test('the portable copy embeds all scripts and styles verbatim in order',()=>{
+  const html=require('../tools/pack.cjs')();
+  const embedded=[...html.matchAll(/<script>\n([\s\S]*?)\n<\/script>/g)].map(m=>m[1]);
+  assert.deepEqual(embedded,scripts.map(read));
+  assert.ok(html.includes('<style>\n'+read('src/style.css')+'\n</style>'));
+  assert.doesNotMatch(html,/<(?:link|script|img)\b[^>]*(?:href|src)=/i);
+  for(const code of embedded)new vm.Script(code)
+});
+test('editorial copy is in sync with the game and each of the 31 revisions',()=>{
+  assert.equal(require('../tools/dialogue.cjs')(),read('docs/dialogue.md'));
+  const revisions=[...read('docs/edits.md').matchAll(/^## 第(\d+)章　第(\d+)段落\n\n(.+)$/gm)];
+  assert.equal(revisions.length,31);
+  for(const [,c,p,text] of revisions)assert.equal(STORY[c][p-1],text,c+'.'+p);
+});
+test('the island simulation is a hypothesis and Wataru’s slip is number two',()=>{
+  const s=play(17);SCENES[17].spots.forEach((_,k)=>Book.visit(s,k));
+  assert.ok(s.notes.every(n=>n.kind==='僕の仮説'));
+  assert.match(STORY[22][72],/二枚目/);assert.match(Lab.caption(16,2),/二枚目/);
+  assert.match(experiment(16,2,{}),/x="63"[^>]*fill="#a34930"/);
+});

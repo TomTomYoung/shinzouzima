@@ -1,0 +1,89 @@
+// Run the actual controller with a small DOM adapter. No network, browser or test dependencies.
+// Set DRAW=1 with @napi-rs/canvas installed to exercise the 2-D renderer as well.
+const fs=require('node:fs'),path=require('node:path'),test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
+const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+const scripts=[...read('index.html').matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]);
+function run(){
+  let time=0,raf,store={},handlers={};
+  const mocks=new Proxy({createLinearGradient(){return {addColorStop(){}}}},{get:(o,k)=>o[k]||(()=>{})});
+  const canvas=(width,height)=>process.env.DRAW?require('@napi-rs/canvas').createCanvas(width,height):{getContext:()=>mocks};
+  const element=()=>({
+    innerHTML:'',open:false,style:{setProperty(){}},dataset:{},classList:{add(){},remove(){},toggle(){}},
+    showModal(){this.open=true},close(){this.open=false},addEventListener(){},querySelectorAll(){return []}
+  });
+  const nodes=Object.fromEntries(['screen','stage','targets','modal','mapinfo','notice','memo'].map(k=>[k,element()]));
+  nodes.world=canvas(512,288);nodes.world.addEventListener=()=>{};
+  const document={getElementById:k=>nodes[k]||null,documentElement:element(),querySelector:()=>element(),
+    createElement:k=>k==='canvas'?canvas(512,288):element(),addEventListener(k,h){handlers[k]=h}};
+  const env=vm.createContext({document,window:element(),performance:{now:()=>time},localStorage:{
+    setItem:(k,v)=>store[k]=v,getItem:k=>store[k]||null
+  },requestAnimationFrame:f=>{raf=f},setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},console});
+  function tick(dt=50){time+=dt;raf(time)}
+  function boot(){for(const f of scripts)vm.runInContext(read(f),env,{filename:f})}
+  boot();
+  const state=()=>JSON.parse(store['shinzouzima.1.auto']);
+  const text=()=>nodes.modal.open?nodes.modal.innerHTML:nodes.screen.innerHTML+nodes.targets.innerHTML;
+  const button=(match)=>[...text().matchAll(/data-action="([^"]+)"/g)].map(m=>m[1]).find(k=>match.test(k));
+  const click=(k,skip=false)=>{
+    if(!skip)assert.ok(text().includes('data-action="'+k+'"'),k+' missing in '+text().slice(0,430));
+    time+=280;handlers.click({target:{closest:()=>({dataset:{action:k}})}})
+  };
+  const step=(...cmds)=>cmds.forEach(k=>click(k));
+  const choose=(id)=>{click(id);for(let i=0;i<77&&nodes.targets.innerHTML;i++)tick()};
+  return {nodes,state,click,button,text,step,tick,choose,env}
+}
+test('cover, save/load, walking through five steps, dialogue, notebook, replay and return',()=>{
+  const {step,text,state,click,choose,nodes,tick}=run();
+  step('new');assert.match(text(),/空と海/);step('next','back','menu','save','store:1','menu','shelf','sample:2');
+  assert.equal(nodes.stage.dataset.mode,'field');
+  step('lab','seek:1','seek:2');
+  for(let i=1;i<=5;i++){
+    for(let t=0;t<8;t++)tick();
+    assert.ok(nodes.mapinfo.textContent.includes(i+' 歩'));
+  }
+  assert.equal(state().progress[2].step,5);
+  step('lab','seek:3');for(let t=0;t<41;t++)tick();assert.equal(state().progress[2].step,0);
+  choose('person:0');step('talk:0:bonus');assert.match(text(),/おかえり/);
+  step('menu','save','store:2','reply');assert.match(text(),/ただいま/);
+  step('menu','load','restore:2');assert.match(text(),/おかえり/);
+  step('reply','endpanel','notes','notes:1');assert.match(text(),/ただいま/);
+  step('close','advance');assert.match(text(),/ほかのも取って/);
+  const before=state();step('menu','visits','replay:2');choose('object:0');step('endpanel','leave');
+  assert.deepEqual(state(),before);
+  step('menu','load','restore:1');assert.match(text(),/空と海/);
+  click('menu');click('home');assert.match(text(),/つづきから/);step('resume');assert.match(text(),/空と海/)
+});
+test('all chapters reached by advancing from the opening to the end, then all 26 scenes replayed',()=>{
+ const {step,text,state,click,choose,nodes,button,env,tick}=run();
+ step('new');let n=0,seen=0,art=0,count=0,budget=6000;
+ do{
+   let f=state();assert.ok(--budget>0,"controller did not advance at page "+f.pos);
+   if(nodes.modal.open)break;
+   const current=button(/^enter$/);
+   if(current){
+     n++;step('enter');assert.equal(state().active,n);
+     const who=vm.runInContext('SCENES['+n+']',env);
+     const labs=vm.runInContext('Lab.size('+n+')',env);
+     step('lab');for(let j=0;j<labs;j++){step('seek:'+j);if(!button(/^endpanel$/)){for(let t=0;t<41;t++)tick();step('lab')}}
+     step('endpanel');
+     for(let i=0;i<who.spots.length;i++){
+       choose('object:'+i);step('endpanel');seen++;
+     }
+     for(let i=0;i<who.people.length;i++){
+       choose('person:'+i);step('talk:'+i+':base','reply','person:'+i,'talk:'+i+':extra','reply','endpanel');count+=2;
+     }
+     step('leave');assert.equal(state().pos,f.pos)
+   }
+   if(button(/^fig:/))art++;
+   click('next')
+ }while(!nodes.modal.open);
+ assert.equal(n,26);assert.equal(art,54);assert.equal(count,80);assert.equal(seen,94);
+ assert.equal(state().ended,true);assert.match(text(),/fig:G55/);
+ step('visits');for(let i=1;i<=26;i++){step('replay:'+i,'leave','menu','visits')}
+ step('close','next','fig:G55');assert.match(text(),/巻末へ/)
+});
+test('paper experiments, all cue references and 39 background definitions draw without invalid inputs',()=>{
+ const {env}=run();
+ vm.runInContext('for(let i=0;i<=39;i++) Art.draw(document.getElementById("world"),i,1,120,.5,0);for(let s of SCENES.slice(1)) for(let p of s.people) Art.icon(document.createElement("canvas"),p.name,s.id);',env)
+});
+
