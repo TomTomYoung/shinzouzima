@@ -110,37 +110,33 @@ const Game=(()=>{
     (has?btn('resume','つづきから <small>第'+Book.pages[last.pos].c+'章</small>'+arrow,'go'):'')+
     btn('new','はじめから'+arrow,has?'':'go')+btn('shelf','章から読む'+arrow)+
     '</div><div class="minor">'+btn('load',label('load','読込'),'flat')+btn('help',label('help','遊び方'),'flat')+btn('settings',label('settings','設定'),'flat')+'</div>'+
-    '<small class="edition">ゲーム版 1.3　／　原作 第十一版</small></div>'
- }
- function header(){
-   const f=page(),e=zone();
-   return '<header><div class="meta">'+icon(e?'explore':'island')+'<b>'+(base?'再訪':e?e.kind:'第'+f.c+'章')+'</b><span>'+esc(e?e.place:f.c===2||f.c===18?'回想':f.c===43&&f.p>=93&&f.p<=95?'後日':Book.weekday(f.c))+'</span></div>'+
-    '<div class="bar">'+(e?'':nav('history','history','履歴'))+nav('notes','notes','手帳')+
-    nav('volume',opts.vol?'sound':'mute',opts.vol?'音あり':'音なし')+nav('menu','menu','メニュー')+'</div></header>'
- }
- function progress(){
-   const f=page(),total=STORY[f.c].length;
-   return '<div class="folio" aria-label="第'+f.p+'段落、全'+total+'段落">'+
-    '<span>'+f.p+'</span><span class="track" aria-hidden="true"><i style="width:'+(100*f.p/total)+'%"></i></span>'+
-    '<span class="total">'+total+'</span></div>'
+    '<small class="edition">ゲーム版 1.4　／　原作 第十一版</small></div>'
  }
  const autoLabel=()=>auto?label('pause','停止'):label('play','自動');
- function readControls(){
-   const f=page(),key=f.c+'.'+f.p;
-   return '<footer><div class="row">'+btn('back',label('back','戻る'),'flat',s.pos===0)+
-    btn('auto',autoLabel(),auto?'flat playing':'flat')+
-    (!f.fig&&Sound.cues[key]?listenButton(key):'')+'</div>'+progress()+'<div class="row">'+
-    (f.gate?btn('enter',label('explore','この辺を見る'),'discover'):'')+
-    btn('next',(s.pos===Book.pages.length-1?'読了へ':f.fig?'次へ':'進む')+arrow,'flat next')+'</div></footer>'
+ function header(){
+   const f=page(),e=zone();
+   const day=f.c===2||f.c===18?'回想':f.c===43&&f.p>=93&&f.p<=95?'後日':Book.weekday(f.c);
+   const position=e?'':'<small class="folio" aria-label="第'+f.p+'段落、全'+STORY[f.c].length+'段落">'+
+     f.p+' <i>/</i> '+STORY[f.c].length+'</small>';
+   const reading=e?'':btn('back',label('back','戻る'),'',s.pos===0)+
+     btn('auto',autoLabel(),auto?'playing':'')+nav('history','history','履歴');
+   return '<header><div class="meta">'+icon(e?'explore':'island')+
+     '<b>'+(base?'再訪':e?e.kind:'第'+f.c+'章')+'</b><span>'+esc(e?e.place:day)+'</span>'+position+'</div>'+
+     '<div class="bar">'+reading+nav('notes','notes','手帳')+
+     nav('volume',opts.vol?'sound':'mute',opts.vol?'音あり':'音なし')+nav('menu','menu','メニュー')+'</div></header>'
  }
  function adv(){
-   const f=page();
-   if(f.fig)return '<div class="plate box"><div class="figure" data-action="fig:'+f.fig.key+'">'+f.fig.svg+'</div><div class="prompt">図を押すと拡大できます</div>'+readControls()+'</div>';
+   const f=page(),last=s.pos===Book.pages.length-1;
+   const explore=f.gate?btn('enter',label('explore','この辺を見る'),'discover'):'';
+   if(f.fig)return '<div class="plate box"><div class="figure" data-action="fig:'+f.fig.key+'">'+f.fig.svg+
+     '</div><div class="figure-nav"><span class="prompt">図を押すと拡大できます</span>'+explore+
+     btn('next',(last?'読了へ':'次へ')+arrow,'flat next')+'</div></div>';
    const first=STORY[f.c][f.p-1][0];
    const source=first==='『'?'声・記録':first==='〈'?'表示':f.c===31?'手紙':'';
-   return '<div id="surface" data-action="next">'+closeup()+'</div><section class="box" id="reading">'+
-    (source?'<small class="source">'+source+'</small>':'')+
-    '<p class="copy" tabindex="0" data-action="next">'+esc(f.text)+'</p>'+readControls()+'</section>'
+   return '<div id="surface" data-action="next">'+closeup()+'</div>'+
+     '<section id="reading">'+(source?'<small class="source">'+source+'</small>':'')+explore+
+     '<p class="copy" tabindex="0" data-action="next">'+esc(f.text)+'</p>'+
+     btn('next',label('next',last?'読了へ':'進む'),'turn'+(last?' finish':''))+'</section>'
  }
  function controls(){
    return '<div class="basebar"><div class="row">'+(isMap()?btn('nearby',label('explore','近くのもの'),'flat'):'')+btn('lab',Lab.trials[s.active][0],'bright')+'</div><div class="row">'+
@@ -294,8 +290,8 @@ const Game=(()=>{
  let previewing=null;
  function listen(key){
    const at=Book.parts.get(key);
-   if(!Sound.cues[key]||at===undefined||at>s.pos)return;
-   const button=$((modal.open?'#modal ':'#screen ')+'[data-action="listen:'+key+'"]');
+   if(!modal.open||!Sound.cues[key]||at===undefined||at>s.pos)return;
+   const button=$('#modal [data-action="listen:'+key+'"]');
    if(!button)return;
    if(button===previewing){Sound.stop();return}
    Sound.stop();
@@ -381,10 +377,10 @@ const Game=(()=>{
     '<label class="control">音量<input id="vol" type="range" min="0" max="1" step="0.05" value="'+opts.vol+'"></label>'+
     '<label class="control">自動送りの速さ<input id="speed" type="range" min="0.5" max="2" step="0.25" value="'+opts.speed+'"></label>'+
     '<label class="control">揺れや移動の演出を抑える<input type="checkbox" id="still" '+(opts.still?'checked':'')+'></label>'+
-    '<p class="prompt">消音中も、波形のボタンでその場面の音だけを聞けます。音の説明は「履歴」で読めます。</p>'+btn('close','決定','go'))
+    '<p class="prompt">「履歴」で効果音を聞き直せます。消音中は選んだ音だけが鳴ります。</p>'+btn('close','決定','go'))
  }
  function help(){
-   dialog('遊び方','<h3>物語を読む</h3><p>本文か「進む」を押します。Enter、空白、右矢印でも進みます。左矢印で戻り、H で履歴、N で手帳、Esc でメニュー。図を押すと拡大できます。</p><h3>音を聞く</h3><p>波形のボタンで、その場面の音を再生します。消音中でも、選んだ音だけが鳴ります。「履歴」の「音の履歴」では、ここまでの音を文字で確かめたり、聞き比べたりできます。</p><h3>この辺を見る</h3><p>場面の切れ目でボタンが出ます。寄り道は自由です。「話を進める」で次の本文へ。通り過ぎた場面はメニューから再訪できます。自動送りは探索に寄らず進みます。</p><h3>島を歩く</h3><p>人、印、地面を押すか、矢印または WASD で移動。近づいて決定すると話したり調べたりできます。「近くのもの」でも同じ対象を選べます。写真の照合や見回しでは、見たい物の名前を直接選んでください。</p><h3>話題</h3><p>調べた物を覚えておいて、同じ人にもう一度話しかけてみてください。順番で返事が変わることがあります。記録は端末のブラウザに自動保存します。</p><h3>心臓島の殺人</h3><p>小説第11版に基づくゲーム版。殺人や死に関する描写があります。</p>')
+   dialog('遊び方','<h3>物語を読む</h3><p>本文か右下の矢印を押します。Enter、空白、右矢印でも進みます。左矢印で戻り、H で履歴、N で手帳、Esc でメニュー。図を押すと拡大できます。</p><h3>音を聞く</h3><p>「履歴」を開き、本文の下にある波形を押すと、その場面の音だけが鳴ります。「音の履歴」では、ここまでの効果音を聞き比べたり、音の順序を文字で確かめたりできます。</p><h3>この辺を見る</h3><p>場面の切れ目でボタンが出ます。寄り道は自由です。「話を進める」で次の本文へ。通り過ぎた場面はメニューから再訪できます。自動送りは探索に寄らず進みます。</p><h3>島を歩く</h3><p>人、印、地面を押すか、矢印または WASD で移動。近づいて決定すると話したり調べたりできます。「近くのもの」でも同じ対象を選べます。写真の照合や見回しでは、見たい物の名前を直接選んでください。</p><h3>話題</h3><p>調べた物を覚えておいて、同じ人にもう一度話しかけてみてください。順番で返事が変わることがあります。記録は端末のブラウザに自動保存します。</p><h3>心臓島の殺人</h3><p>小説第11版に基づくゲーム版。殺人や死に関する描写があります。</p>')
  }
  function backup(){if(valid())put('before',get('auto'))}
  function vol(v){
@@ -542,7 +538,7 @@ const Game=(()=>{
      const state=JSON.parse(await file.text());
      if(!Book.valid(state))throw Error();
      backup();dismiss();start(state)
-   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0〜1.3で書き出したJSONを選んでください。')}
+   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0〜1.4で書き出したJSONを選んでください。')}
  });
  render();requestAnimationFrame(loop)
 })();

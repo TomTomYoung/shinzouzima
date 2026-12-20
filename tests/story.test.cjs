@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.join(__dirname,'..');
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');
 const context=vm.createContext({});
-const scripts=[...read('index.html').matchAll(/script src="([^"]+)"/g)].map(m=>m[1]);
+const scripts=[...read('index.html').matchAll(/script src="([^"]+)"/g)].map(m=>m[1].split('?')[0]);
 for(const file of scripts){
   const code=new vm.Script(read(file),{filename:file});
   if(file!=='src/game.js')code.runInContext(context)
@@ -133,6 +133,16 @@ test('reject invalid saves',()=>{
   const s=Book.fresh();s.active=2;assert.ok(!Book.valid(s))
 });
 
+test('Pages loads the same release for the UI, stylesheet, and all scripts',()=>{
+  const version=JSON.parse(read('package.json')).version;
+  const resources=[...read('index.html').matchAll(/(?:src|href)="([^"]+)"/g)].map(m=>m[1]);
+  assert.ok(resources.includes('src/game.js?v='+version));
+  assert.ok(resources.includes('src/style.css?v='+version));
+  for(const url of resources){
+    assert.ok(url.endsWith('?v='+version),url);
+    assert.ok(read(url.split('?')[0]).length)
+  }
+});
 test('the portable copy embeds all scripts and styles verbatim in order',()=>{
   const html=require('../tools/pack.cjs')();
   const embedded=[...html.matchAll(/<script>\n([\s\S]*?)\n<\/script>/g)].map(m=>m[1]);

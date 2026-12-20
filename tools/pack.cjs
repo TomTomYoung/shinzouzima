@@ -4,7 +4,7 @@ const root=path.join(__dirname,'..');
 function bundle(){
   const read=f=>fs.readFileSync(path.join(root,f),'utf8');
   const put=(tag,file)=>{
-    const content=read(file);
+    const content=read(file.split('?')[0]);
     if(content.toLowerCase().includes('</'+tag))throw Error('Unexpected closing tag in '+file);
     return '<'+tag+'>\n'+content+'\n</'+tag+'>';
   };
