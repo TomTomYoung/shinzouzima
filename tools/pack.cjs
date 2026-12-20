@@ -8,7 +8,15 @@ function bundle(){
     if(content.toLowerCase().includes('</'+tag))throw Error('Unexpected closing tag in '+file);
     return '<'+tag+'>\n'+content+'\n</'+tag+'>';
   };
+  const dir=path.join(root,'art','cast');
+  const pictures={};
+  for(const file of fs.readdirSync(dir).sort()){
+    if(!file.endsWith('.webp'))continue;
+    pictures[path.basename(file,'.webp')]='data:image/webp;base64,'+fs.readFileSync(path.join(dir,file)).toString('base64')
+  }
+  const assets='<script type="application/json" id="cast-data">'+JSON.stringify(pictures)+'</script>';
   const html=read('index.html')
+    .replace('</main>','</main>\n'+assets)
     .replace(/<link rel="stylesheet" href="([^"]+)">/g,(_,f)=>put('style',f))
     .replace(/<script src="([^"]+)"><\/script>/g,(_,f)=>put('script',f));
   if(/<(script|link|img)\b[^>]+(src|href)=/i.test(html))throw Error('Missing local resource');

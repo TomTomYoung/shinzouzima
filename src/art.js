@@ -343,7 +343,7 @@ const Art = (() => {
     }
   }
   let last='',layer;
-  function draw(canvas,id,c,p,t,n){
+  function draw(canvas,id,c,p,t,n,closeup=false){
     const cache=[id,c,n,c===1&&p<109,c===34&&p>69,c===3&&p>=69,c===3&&p>=81].join();
     if(last!==cache){
       layer=document.createElement('canvas');layer.width=W;layer.height=H;g=layer.getContext('2d');
@@ -353,7 +353,7 @@ const Art = (() => {
     }
     g=canvas.getContext('2d');g.drawImage(layer,0,0);
     if(!(n&&maps[n]))ambient(t,id,c);
-    if(!n&&c)storyPeople(c,p,t)
+    if(!n&&c&&!closeup)storyPeople(c,p,t)
   }
   function storyPeople(c,p,t) {
     const stand=(name,x,y,s=1.75,dir=0,phase=0,mode=0)=>person(name,x,y,phase,dir,s,mode);
