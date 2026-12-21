@@ -9,7 +9,7 @@ for(const file of scripts){
   const code=new vm.Script(read(file),{filename:file});
   if(file!=='src/game.js')code.runInContext(context)
 }
-const {Book,STORY,FIGURES,SCENES,Lab,Art,Sound,experiment}=vm.runInContext('({Book,STORY,FIGURES,SCENES,Lab,Art,Sound,experiment})',context);
+const {Book,STORY,FIGURES,SCENES,Lab,Art,Sound,experiment,Reading}=vm.runInContext('({Book,STORY,FIGURES,SCENES,Lab,Art,Sound,experiment,Reading})',context);
 const {pages,starts,gates}=Book;
 function play(i){
   const s=Book.fresh(gates[i]);
@@ -22,8 +22,14 @@ test('4,485 paragraphs survive page breaks with every punctuation mark in order'
   do{
     const f=pages[s.pos];c=f.c;
     if(!f.fig){
-      if(!f.part){built.push('');p++}
-      built[p-1]+=f.text;assert.ok(f.text&&f.text.length<=115)
+      const cuts=Reading.split(f.text,text=>text.length<=42);
+      const screens=Array.from(cuts,(start,i)=>f.text.slice(start,cuts[i+1]));
+      assert.ok(screens.every(t=>t.length>0&&t.length<=42));
+      for(let i=1;i<screens.length;i++){
+        assert.doesNotMatch(screens[i],/^[。、！？」』）】]/);
+        assert.doesNotMatch(screens[i-1],/[「『（【]$/)
+      }
+      built.push(screens.join(''));p++
     }
     if(f.gate)anchors++;
     assert.ok(Book.stageOf(f)>0&&Book.stageOf(f)<=51)
@@ -44,7 +50,7 @@ test('edition 12 opens in the Pacific and reaches the deck before the first mess
 test('edition 11 positions and bookmarks migrate once, retaining active explorations',()=>{
   const old=play(1);
   Book.speak(old,0);
-  delete old.edition;
+  old.format=1;delete old.edition;delete old.offset;
   old.pos=119;old.best=128;old.seen={119:true,128:true};
   old.notes=[{at:119,kind:'見た',title:'青い幌',body:'手すり',key:'look1.1'}];
   const migrated=Book.upgrade(old);
@@ -53,21 +59,56 @@ test('edition 11 positions and bookmarks migrate once, retaining active explorat
   assert.equal(migrated.progress[1].panel,null);assert.equal(old.progress[1].panel.type,'talk');
   assert.equal(migrated.notes[0].at,gates[1]);assert.ok(migrated.seen[gates[1]]&&migrated.seen[starts[2]]);
   assert.equal(Book.upgrade(migrated),migrated);
-  const legacy=Book.fresh();delete legacy.edition;
+  const legacy={...old,active:0,notes:[],seen:{},progress:{}};
   let last=-1;
   for(let i=0;i<4772;i++){
     const s=Book.upgrade({...legacy,pos:i,best:i});
     assert.ok(Book.valid(s));assert.ok(s.pos>=last);
-    if(i>=128)assert.equal(s.pos,starts[2]+i-128);
+    if(i>=128){
+      const next=Book.upgrade({...legacy,edition:12,pos:i+41,best:i+41});
+      assert.equal(s.pos,next.pos);assert.equal(s.offset,next.offset)
+    }
     last=s.pos
   }
   assert.equal(last,pages.length-1);
   assert.ok(!Book.valid(Book.upgrade({...legacy,pos:4772,best:4772})));
-  for(let i=2;i<gates.length;i++){
-    const prior=play(i);delete prior.edition;prior.pos=prior.best=gates[i]-starts[2]+128;
+  const previousGates=[null,145,319,371,492,676,780,863,1030,1190,1396,1608,1734,1825,2009,2094,2299,2372,2659,2902,2987,3116,3223,3463,3630,3749,3873];
+  for(let i=1;i<gates.length;i++){
+    const prior=play(i);prior.format=1;delete prior.offset;
+    prior.pos=prior.best=previousGates[i];
+    const from18=Book.upgrade(prior);
+    assert.ok(Book.valid(from18));assert.equal(from18.pos,gates[i]);assert.equal(from18.active,i);
+    delete prior.edition;prior.pos=prior.best=i===1?119:previousGates[i]-41;
     const moved=Book.upgrade(prior);
     assert.ok(Book.valid(moved));assert.equal(moved.pos,gates[i]);assert.equal(moved.active,i)
   }
+});
+test('saved character positions survive the old mid-sentence break and font changes',()=>{
+  const prior={...Book.fresh(),format:1,pos:16,best:16};
+  delete prior.offset;
+  const s=Book.upgrade(prior),para=STORY[1][15];
+  assert.ok(Book.valid(s));assert.equal(s.pos,Book.parts.get('1.16'));
+  assert.match(para.slice(s.offset),/^明確なコンプラ違反/);
+  const copy={clientWidth:1,scrollWidth:1,clientHeight:104,get scrollHeight(){return this.textContent.length}};
+  const a=Reading.layout(para,copy,s.offset);
+  assert.match(copy.textContent,/^あれは現代なら虐待で、明確なコンプラ違反/);
+  assert.ok(a.start>0);
+  for(const cap of [24,48,96,180]){
+    copy.clientHeight=cap;
+    const b=Reading.layout(para,copy,s.offset);
+    assert.ok(b.start<=s.offset&&s.offset<b.end&&copy.textContent.length<=cap)
+  }
+  assert.ok(!Book.valid({...s,offset:para.length}));assert.ok(!Book.valid({...s,offset:-1}));
+  assert.equal(Book.step(s),true);assert.equal(s.offset,0)
+});
+test('the unopened cola stays with Toko until the lighthouse puzzle',()=>{
+  const a=STORY[1];
+  assert.match(a[13],/自分で飲んだ。左の缶は自分のポケットに。/);
+  assert.match(a[13],/手のひらは僕の額に/);
+  assert.match(a[115],/ポケットからもう一本のコーラ/);
+  assert.match(a[116],/透子の手からそいつをひったくる/);
+  assert.equal(a[118],'「コーラくれって」');
+  assert.match(Sound.cues['1.14'][0],/透子/);assert.match(Sound.cues['1.117'][0],/玉麻呂/)
 });
 test('54 in-story figures and seven epilogue figures, no unsafe image links',()=>{
   assert.equal(FIGURES.length,61);assert.equal(new Set(FIGURES.map(f=>f.key)).size,61);
@@ -85,7 +126,7 @@ test('26 entry and return anchors, chapter 11 crosses to chapter 12 only',()=>{
   for(let i=1;i<=26;i++){
     const z=SCENES[i],s=play(i),r=pages[s.pos+1];
     assert.equal(pages[s.pos].c,z.c);assert.equal(pages[s.pos].p,z.p);
-    assert.equal(r.c,i===10?12:z.c);assert.equal(r.p,i===10?1:z.p+1);assert.ok(!r.part);
+    assert.equal(r.c,i===10?12:z.c);assert.equal(r.p,i===10?1:z.p+1);assert.equal(s.offset,0);
     assert.equal(Book.step(round(s)),true);assert.ok(z.c<=39)
   }
   assert.equal(pages[gates[2]+1].text,'「船長さん、ほかのも取ってある？」')

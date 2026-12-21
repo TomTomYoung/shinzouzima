@@ -1,6 +1,6 @@
 'use strict';
-// Page numbers include illustrations and long paragraphs split into short screens.
-// An exploration belongs only to the last screen of its anchor.
+// A save points to a paragraph (or a figure) and a character in it.
+// Window size, font and line breaks never renumber the story or its exploration gates.
 const Book=(()=>{
   const pages=[],starts=[],gates=[],pdf=[],parts=new Map();
   const times=[1,8,13,19,34,49], days=['土曜日','日曜日','月曜日','火曜日','水曜日'];
@@ -11,7 +11,9 @@ const Book=(()=>{
     if(!byParagraph.has(id))byParagraph.set(id,[]);
     byParagraph.get(id).push(f)
   }
-  function lines(text){
+  // Reconstruct 1.8.0 screen numbers only when importing old saves.
+  let legacy;
+  function oldScreens(text){
     const out=[];
     while(text.length>110){
       let i=105;
@@ -27,7 +29,7 @@ const Book=(()=>{
     STORY[c].forEach((source,j)=>{
       const p=j+1,id=c+'.'+p;
       parts.set(id,pages.length);
-      lines(source).forEach((text,part)=>pages.push({c,p,text,part}));
+      pages.push({c,p,text:source});
       for(const fig of byParagraph.get(id)||[]){
         if(c===48&&p===STORY[c].length)pdf.push(fig);
         else pages.push({c,p,fig})
@@ -55,33 +57,48 @@ const Book=(()=>{
     return image
   };
   const positions=[null,40,5,7,8,10,11,13,13,16,17,20,9,11,23,24,27,28,47,41,41,41,41,33,35,37,43];
-  function fresh(pos=0){return {format:1,edition:12,pos,best:pos,active:0,progress:{},notes:[],flags:{},seen:{},ended:false}}
-  // 1.0〜1.7 の保存位置は図と長文の分割を含む通し画面番号。
-  // 第1章の途中は対応する場面の先頭へ。図01・探索と第2章以降は同じ画面を保つ。
+  function fresh(pos=0){return {format:2,edition:12,pos,offset:0,best:pos,active:0,progress:{},notes:[],flags:{},seen:{},ended:false}}
+  function oldPositions(){
+    const screens=[];
+    pages.forEach((f,pos)=>{
+      if(f.fig){screens.push({pos,offset:0});return}
+      let offset=0;
+      for(const text of oldScreens(f.text)){
+        screens.push({pos,offset});
+        offset+=text.length
+      }
+    });
+    return screens
+  }
+  // 1.0〜1.7 は改稿前の第1章。図01以後は1.8.0と同じ段落へ対応させる。
   function upgrade(s){
-    if(!s||s.format!==1||s.edition!==undefined)return s;
-    const oldStart=128, oldGate=119;
-    const marks=[[117,142],[116,141],[115,140],[114,139],[113,138],[112,137],[110,121],[49,49],[19,34],[14,21],[12,17],[9,14],[6,11],[2,4],[1,2],[0,1]];
-    const at=i=>{
-      if(!Number.isInteger(i)||i<0)return i;
-      if(i>=oldStart)return starts[2]+i-oldStart;
-      if(i===oldGate)return gates[1];
-      if(i>oldGate)return parts.get('1.'+(i<124?143:i<127?144:159));
-      return parts.get('1.'+marks.find(([k])=>k<=i)[1])
-    };
-    const out={...s,edition:12,pos:at(s.pos),best:at(s.best)};
-    // 甲板の会話内容が変わったため、旧版の台詞の途中なら人物を選び直せる状態にする。
-    if(s.progress?.[1]?.panel?.type==='talk')
+    if(!s||s.format!==1||(s.edition!==undefined&&s.edition!==12))return s;
+    legacy??=oldPositions();
+    const old=s.edition===undefined;
+    const v17Start=128,v18Start=169; // 第2章の先頭（旧画面番号）
+    const marks=[[127,159],[124,144],[120,143],[117,142],[116,141],[115,140],[114,139],[113,138],[112,137],
+      [110,121],[49,49],[19,34],[14,21],[12,17],[9,14],[6,11],[2,4],[1,2],[0,1]];
+    function locate(i){
+      if(!Number.isInteger(i)||i<0)return {};
+      if(!old)return legacy[i]||{};
+      if(i>=v17Start)return legacy[i-v17Start+v18Start]||{};
+      if(i===119)return {pos:gates[1],offset:0};
+      return {pos:parts.get('1.'+marks.find(([k])=>k<=i)[1]),offset:0}
+    }
+    const {pos,offset}=locate(s.pos);
+    const out={...s,format:2,edition:12,pos,offset,best:locate(s.best).pos};
+    if(old&&s.progress?.[1]?.panel?.type==='talk')
       out.progress={...s.progress,1:{...s.progress[1],panel:null}};
-    if(Array.isArray(s.notes))out.notes=s.notes.map(n=>n&&({...n,at:at(n.at)}));
+    if(Array.isArray(s.notes))out.notes=s.notes.map(n=>n&&({...n,at:locate(n.at).pos}));
     if(s.seen&&typeof s.seen==='object'&&!Array.isArray(s.seen))
-      out.seen=Object.fromEntries(Object.entries(s.seen).map(([k,v])=>[at(+k),v]));
+      out.seen=Object.fromEntries(Object.entries(s.seen).map(([k,v])=>[locate(+k).pos,v]));
     return out
   }
   function valid(s){
     const obj=x=>typeof x==='object'&&x!==null&&!Array.isArray(x);
     const idx=(i,n)=>Number.isInteger(i)&&i>=0&&i<n;
-    if(!obj(s)||s.format!==1||s.edition!==12||!idx(s.pos,pages.length)||!idx(s.best,pages.length)||s.best<s.pos||
+    if(!obj(s)||s.format!==2||s.edition!==12||!idx(s.pos,pages.length)||!idx(s.best,pages.length)||s.best<s.pos||
+      !idx(s.offset,pages[s.pos].text?.length||1)||
       !idx(s.active,SCENES.length)||typeof s.ended!=='boolean'||!obj(s.progress)||!obj(s.flags)||!obj(s.seen)||
       !Array.isArray(s.notes)||!s.notes.every(x=>obj(x)&&idx(x.at,pages.length)&&
         ['body','kind','title','key'].every(k=>typeof x[k]==='string')))return false;
@@ -112,7 +129,7 @@ const Book=(()=>{
   }
   function jump(s,n){
     if(!Number.isInteger(n)||!pages[n])return false;
-    s.active=0;s.pos=n;s.best=Math.max(n,s.best);
+    s.active=0;s.pos=n;s.offset=0;s.best=Math.max(n,s.best);
     return true
   }
   function step(s,dir=1){
@@ -122,7 +139,7 @@ const Book=(()=>{
   // A replay carries only what this playthrough knew at that page.
   function replay(s,id){
     if(gates[id]>s.pos||!gates[id])return null;
-    const r=JSON.parse(JSON.stringify(s));r.pos=r.best=gates[id];r.ended=false;
+    const r=JSON.parse(JSON.stringify(s));r.pos=r.best=gates[id];r.offset=0;r.ended=false;
     r.notes=r.notes.filter(x=>x.at<=r.pos);
     for(const k in r.progress)if(+k>id)delete r.progress[k];
     for(const k in r.flags)if(r.flags[k]>id)delete r.flags[k];

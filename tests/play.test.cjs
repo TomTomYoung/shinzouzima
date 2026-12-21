@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const scripts=[...read('index.html').matchAll(/<script src="([^"]+)"/g)].map(m=>m[1].split('?')[0]);
-function run(){
+function run(capacity=0){
   let time=0,raf,store={},handlers={},serial=0;
   const pending=new Map();
   function runTimer(){
@@ -20,7 +20,9 @@ function run(){
   const nodes=Object.fromEntries(['screen','stage','scenery','targets','modal','mapinfo','notice','memo'].map(k=>[k,element()]));
   nodes.world=canvas(512,288);nodes.world.addEventListener=()=>{};
   const players=new Map();
+  const copy={clientHeight:capacity,clientWidth:1,scrollWidth:1,get scrollHeight(){return this.textContent.length}};
   const select=selector=>{
+    if(selector==='.copy')return copy;
     if(!selector.includes('listen:'))return element();
     if(!players.has(selector))players.set(selector,{...element(),getAttribute(k){return this[k]},setAttribute(k,v){this[k]=v}});
     return players.get(selector)
@@ -45,7 +47,7 @@ function run(){
   };
   const step=(...cmds)=>cmds.forEach(k=>click(k));
   const choose=(id)=>{click(id);for(let i=0;i<77&&nodes.targets.innerHTML;i++)tick()};
-  return {nodes,state,click,button,text,step,tick,choose,env,handlers,pending,runTimer}
+  return {nodes,state,click,button,text,step,tick,choose,env,handlers,pending,runTimer,copy}
 }
 test('auto reads the preceding text or figure, enters each of the 26 scenes and waits for an explicit exit',()=>{
   const {step,tick,click,env,state,text,button,pending,runTimer}=run();
@@ -224,7 +226,7 @@ test('can sound plays only on request while muted, and only from history',()=>{
   step('history');assert.doesNotMatch(text(),/listen:|音の履歴/);
   step('close','next');
   const before=state();
-  assert.match(text(),/それを開けて自分で飲み/);
+  assert.match(text(),/それを開けて自分で飲んだ/);
   assert.doesNotMatch(text(),/もう一度|地の文|class="cue"|<footer>|listen:|音を聞く|プシュッ/);
   click('listen:1.14',true);
   assert.equal(sources.length,0);
@@ -235,7 +237,7 @@ test('can sound plays only on request while muted, and only from history',()=>{
   assert.ok(route.gain.value>0&&route.gain.value<.5);
   sources[0].onended();assert.equal(route.dest,null);
   step('sounds');
-  assert.match(text(),/プシュッ。缶が開いた。/);
+  assert.match(text(),/プシュッ。透子が右の缶を開けた。/);
   assert.doesNotMatch(text(),/listen:3\.42|四つ目の音/);
   click('listen:3.42',true);assert.equal(sources.length,1);
   step('listen:1.14','close');
@@ -288,4 +290,49 @@ test('sound history uses the revisited scene and preview ends before returning t
   step('listen:1.14','close','leave');assert.equal(sources[0].dest.dest.dest,null);
   assert.deepEqual(state(),before);
   step('history','sounds');assert.match(text(),/listen:48\.51/)
+});
+
+test('small windows retain the visible fragment across save, history, reverse and auto',()=>{
+  const {step,state,copy,env,text,runTimer,handlers}=run(34);
+  const first=vm.runInContext('STORY[1][0]',env);
+  step('new');const a=copy.textContent;assert.ok(a.length<first.length);
+  step('history');assert.ok(text().includes(a));assert.ok(!text().includes(first));step('close');
+  step('next');const b=copy.textContent;
+  assert.equal(state().pos,0);assert.equal(state().offset,a.length);
+  step('menu','save','store:1');runTimer();step('back');assert.equal(copy.textContent,a);
+  step('menu','load','restore:1');assert.equal(copy.textContent,b);
+  copy.clientHeight=180;handlers.resize();assert.equal(copy.textContent,first);
+  copy.clientHeight=34;handlers.resize();assert.equal(copy.textContent,b);
+  let shown=a+b,last=b;step('auto');
+  do{runTimer();if(state().pos===0){last=copy.textContent;shown+=last}}while(!state().pos);
+  assert.equal(shown,first);
+  step('back');assert.equal(copy.textContent,last);
+});
+test('a multi-screen exploration entrance is available only after the last fragment',()=>{
+  const {click,step,env,copy,state,runTimer,text,pending}=run(23);
+  const {gates,pages}=vm.runInContext('Book',env);
+  const anchor=gates[3];
+  click('jump:'+anchor,true);
+  let seen=copy.textContent;
+  step('history');assert.doesNotMatch(text(),/replay:3"/);step('close');
+  step('auto');
+  for(let i=0;i<12&&!state().active;i++){
+    runTimer();
+    if(!state().active)seen+=copy.textContent
+  }
+  assert.equal(seen,pages[anchor].text);assert.equal(state().active,3);assert.equal(pending.size,0);
+  step('leave');assert.ok(seen.endsWith(copy.textContent));step('next');assert.equal(state().active,3);
+  step('advance');assert.equal(state().pos,anchor+1);
+});
+
+test('fast forward displays the first fragment before stopping at a split entrance',()=>{
+  const {click,step,env,copy,state,tick}=run(22);
+  const {gates,pages}=vm.runInContext('Book',env);
+  const pos=gates[3];
+  click('jump:'+(pos-1),true);step('fast');
+  for(let j=0;j<32&&state().pos<pos;j++)tick(105);
+  assert.equal(state().pos,pos);assert.equal(state().active,0);
+  assert.ok(pages[pos].text.startsWith(copy.textContent));
+  for(let j=0;j<32&&!state().active;j++)tick(105);
+  assert.equal(state().active,3);assert.equal(state().pos,pos)
 });
