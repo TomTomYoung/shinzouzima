@@ -102,26 +102,31 @@ header{position:relative;z-index:1;padding:clamp(12px,2.8dvh,32px) 3.4%;justify-
 #stage[data-mode=adv] .bar :is([data-action=volume],[data-action=menu]) span{display:none}
 #stage[data-mode=adv] .bar :is(.playing,button:hover:not(:disabled)){color:var(--brass);background:#0c243855}
 #reading{
- --inset:clamp(56px,7.3vw,166px);--turn:clamp(44px,3.55vw,64px);--foot:clamp(30px,5.9dvh,78px);
- position:relative;flex:none;display:grid;align-items:center;grid-template-columns:minmax(0,1fr) var(--turn);
- column-gap:3.1%;margin-top:auto;padding:clamp(12px,2dvh,26px) 5.2% var(--foot) var(--inset);
+ --inset:clamp(56px,7.3vw,166px);--turn:clamp(44px,3.55vw,64px);--foot:clamp(20px,5.2dvh,68px);
+ --pad:clamp(10px,2dvh,26px);--type:calc(clamp(18px,min(1.89vw,3.54dvh),34px)*var(--size));
+ --leading:1.79;height:28%;grid-template-rows:minmax(0,1fr);
+ position:relative;flex:none;display:grid;align-items:start;grid-template-columns:minmax(0,1fr) var(--turn);
+ column-gap:3.1%;margin-top:auto;padding:var(--pad) 5.2% var(--foot) var(--inset);
  color:#fffaf1;text-shadow:0 1px 4px #02111e,0 2px 10px #041e2bbd
 }
 #reading:before{
  content:"";position:absolute;inset:-13dvh 0 0;pointer-events:none;
  background:linear-gradient(transparent,#03162761 6dvh,#041a2ac9 13dvh,#031826ef)
 }
-#reading .source{position:relative;grid-column:1/-1;justify-self:start;margin-bottom:.7em}
+#reading button[hidden]{display:none}
+#reading .source{position:absolute;left:var(--inset);bottom:calc(100% - var(--pad) + .25em)}
 #reading .source{font-size:clamp(12px,1vw,16px);letter-spacing:.22em;color:#ffe3ac}
 #reading .copy{
- position:relative;grid-column:1;min-width:0;max-height:35dvh;overflow-y:auto;cursor:pointer;
- scrollbar-width:thin;scrollbar-color:#ecdaa77d transparent;
- font:calc(clamp(18px,min(1.89vw,3.54dvh),34px)*var(--size))/1.79 var(--serif);
- letter-spacing:.055em;line-break:strict;text-wrap:pretty;overflow-wrap:anywhere
+ position:relative;grid-column:1;grid-row:1;min-width:0;min-height:0;height:100%;overflow:hidden;cursor:pointer;
+ font:var(--type)/var(--leading) var(--serif);
+ letter-spacing:.055em;line-break:strict;overflow-wrap:anywhere
 }
+/* 約物のぶら下がりを含めて本文欄の内側に収める。 */
+#reading .copy>span{display:block;margin-inline-end:.6em;text-wrap:pretty}
 #reading .copy:focus-visible{outline:1px solid var(--brass);outline-offset:4px}
+#reading :is(.turn,.discover){grid-column:2;grid-row:1;justify-self:end}
 #reading .turn{
- position:relative;align-self:end;grid-column:2;display:flex;justify-content:center;align-items:center;
+ position:relative;align-self:end;display:flex;justify-content:center;align-items:center;
  width:var(--turn);height:var(--turn);min-height:0;padding:0;gap:0;
  color:#ffe0a3;border-radius:50%;border:1px solid #ffde9a90;background:#0a263642
 }
@@ -130,7 +135,7 @@ header{position:relative;z-index:1;padding:clamp(12px,2.8dvh,32px) 3.4%;justify-
 #reading .turn span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 #reading .finish span{position:absolute;top:-1.8em;width:max-content;height:auto;clip-path:none;color:#ffdfa4;text-shadow:0 1px 3px #00131f}
 #reading:after{
- content:"";position:absolute;left:calc(var(--inset) - 1.95%);bottom:calc(var(--foot) + var(--turn) / 2 - 3.5px);
+ content:"";position:absolute;left:calc(var(--inset) - 1.95%);top:calc(var(--pad) + var(--type) * var(--leading) / 2 - 3.5px);
  width:7px;height:7px;transform:rotate(45deg);background:#ffe2a8;box-shadow:0 0 0 4px #edcd8919
 }
 .figure-nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end;width:100%}
@@ -357,9 +362,9 @@ select{background:#183846}button.entry{display:block;width:100%;text-align:left;
  .folio{grid-column:1/-1;padding:0;font-size:12px}
  #stage[data-mode=adv] .bar button,#stage[data-mode=adv] .bar :is([data-action=volume],[data-action=menu]){width:clamp(32px,10vw,42px)}
  #stage[data-mode=adv] .bar [data-action]:before{display:none}
- #reading{--inset:6.2%;--foot:max(28px,4dvh,env(safe-area-inset-bottom));padding-right:3.5%;column-gap:2.6%}
+ #reading{--leading:1.75;--inset:6.2%;--foot:max(28px,4dvh,env(safe-area-inset-bottom));padding-right:3.5%;column-gap:2.6%}
  #reading:after{display:none}
- #reading .copy{max-height:34dvh;line-height:1.75;letter-spacing:.025em}
+ #reading .copy{letter-spacing:.025em}
  .figure-nav .prompt{font-size:12px}
 }
 @media(max-width:355px){
@@ -369,9 +374,9 @@ select{background:#183846}button.entry{display:block;width:100%;text-align:left;
 @media(max-height:560px) and (orientation:landscape){
  #stage[data-mode=adv] header{padding:3px 3%}
  #stage[data-mode=adv] .bar button{min-height:36px}
- #reading{--turn:38px;--inset:5%;--foot:4dvh;padding-top:6px;padding-right:3.5%}
+ #reading{--turn:38px;--inset:5%;--foot:4dvh;--pad:6px;--type:calc(16px * var(--size));--leading:1.58;height:33%;padding-right:3.5%}
  #reading .source{font-size:11px;margin-bottom:3px}
- #reading .copy{font-size:calc(16px * var(--size));max-height:29dvh;line-height:1.58;letter-spacing:.03em}
+ #reading .copy{letter-spacing:.03em}
 }
 
 /* 探索画面。見出しと操作の間は、背景や人物を遮らずに残す。 */
@@ -402,7 +407,7 @@ header.scene-head{
  background:none;border:0;padding:0;filter:drop-shadow(0 7px 10px #14243240)
 }
 #illustration svg{max-height:100%;object-fit:contain}
-#reading:has(.discover){grid-template-columns:minmax(0,1fr) auto}
+#reading:has(.discover){grid-template-columns:minmax(0,1fr) 9em}
 button.discover{
  position:relative;align-self:end;color:#ffe3ae;background:#092537b8;border:1px solid #ffdf9aba;
  padding:.62em 1.12em;letter-spacing:.13em;white-space:nowrap
@@ -528,8 +533,12 @@ button.discover:hover:not(:disabled){background:#ffe0a8;color:#082536}
  #explore .pick-list button.pick{min-height:62px;padding:.55em .7em}
  #explore .person .subject{font-size:16px;letter-spacing:.055em}
  #explore .person .face{width:44px}
- #reading:has(.discover){grid-template-columns:1fr;row-gap:10px;padding-inline:6%}
- #reading .discover{justify-self:end}
+ #reading,#reading:has(.discover){
+  height:40%;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 48px;
+  row-gap:6px;--inset:6%;--foot:max(14px,3dvh,env(safe-area-inset-bottom));padding-inline:var(--inset)
+ }
+ #reading :is(.turn,.discover){grid-column:1;grid-row:2;justify-self:end}
+ #reading:after{display:none}
  #explore .pick-list:has(.item:nth-child(4)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  #explore .pick-list:has(.item:nth-child(4)) .pick{min-height:46px}
  #explore .pick-list:has(.item:nth-child(5)) button:last-child{grid-column:1/-1}
