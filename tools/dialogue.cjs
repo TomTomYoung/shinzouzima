@@ -41,7 +41,7 @@ function script(){
      Book.visit(s,k);
      out.push('**'+name+'**　'+text+'　〔'+s.notes.at(-1).kind+'〕');
    });
-   out.push('### '+Lab.trials[n][0]);
+   if(Lab.size(n))out.push('### '+Lab.trials[n][0]);
    for(let i=0;i<Lab.size(n);i++)out.push('**'+Lab.heading(n,i)+'**　'+Lab.caption(n,i));
    Book.extras.forEach(([from,k,to],i)=>{
      if(n!==to)return;

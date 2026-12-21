@@ -295,3 +295,47 @@ test('a missing startup dependency retries once, without looping on a reload or 
     }
   }
 });
+
+test('all 48 chapters label dialogue at quotation boundaries, excluding quoted glyphs and titles',()=>{
+ const {cues}=vm.runInContext('Speakers',context);
+ let count=0;
+ for(const [n,chapter] of STORY.entries()){
+   if(!n)continue;
+   for(const [i,t] of chapter.entries()){
+     const id=n+'.'+(i+1),labels=cues(n,i+1);
+     if(t.startsWith('「')&&!['19.74','20.33'].includes(id)){
+       assert.equal(labels[0]?.[0],0,id);count++
+     }
+     for(const [offset,who] of labels){
+       assert.match(t[offset],/[「『〈]/,id);
+       assert.ok(who&&(!who.includes('？')||who==='？？？'),id)
+     }
+   }
+ }
+ assert.equal(count,2095);
+ assert.equal(cues(1,52).length,0);
+ assert.equal(cues(48,87)[0][1],'玉麻呂とさゆ子');
+});
+test('pre-1.9 deck surveys reopen on deck without losing discoveries',()=>{
+ for(const act of [0,1,2]){
+   const s=play(1);Book.visit(s,2);Object.assign(s.progress[1],{act,panel:{type:'lab'}});
+   const current=Book.upgrade(s);
+   assert.ok(Book.valid(current));assert.equal(current.active,1);
+   assert.equal(current.progress[1].act,0);assert.equal(current.progress[1].panel,null);
+   assert.equal(current.progress[1].look[0],2);assert.equal(s.progress[1].panel.type,'lab');
+ }
+});
+test('every later inspection has a view and never references a future plate',()=>{
+ const details=vm.runInContext('Details',context);
+ let count=0;
+ for(const z of SCENES.slice(2)){
+   for(let k=0;k<z.spots.length;k++){
+     const out=details.focus(z.id,k,fig=>pages.slice(0,gates[z.id]+1).some(f=>f.fig===fig));
+     assert.match(out,/class="(lens|sketch|excerpt)"/,z.id+'.'+k);
+     assert.doesNotMatch(out,/undefined|NaN/);
+     if(out.includes('class="sketch"'))assert.match(out,/<(ellipse|text|path) /);
+     count++
+   }
+ }
+ assert.equal(count,91)
+});

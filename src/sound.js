@@ -1,5 +1,6 @@
 // Cues are paired with captions. Each event is [offset in seconds, Hz, length, timbre].
 const Sound=(()=>{
+  const master=1.4; // BGM と効果音の比率はそのまま、基準音量を約3 dB上げる。
   let ctx,bus,mix,theme=-1,beat=0,grace=0,level=.45,muted=true,previewEnd;
   const bell=[0,268,.18],horn=[[0,218,.33],[.46,218,.33],[.92,218,.33],[1.38,177,.5,'bend']];
   const tap=[[0,665,.085],[.16,630,.085]],hi=[0,912,.24],lo=[0,562,.24];
@@ -53,7 +54,7 @@ const Sound=(()=>{
     stop();if(!ctx||(muted&&!done))return;
     const channel=bus=ctx.createGain();
     // 明示的な試聴だけが、消音中に音楽のミキサーを通らず鳴る。
-    if(muted)channel.gain.value=.35;
+    if(muted)channel.gain.value=.35*master;
     channel.connect(muted?ctx.destination:mix);
     let last,until=0;
     for(const [a,f,d,m] of list){
@@ -95,7 +96,7 @@ const Sound=(()=>{
     level=vol;muted=level===0;
     if(muted){stop();if(mix)mix.gain.value=0;return}
     try{
-      enable().catch(()=>{});mix.gain.value=level
+      enable().catch(()=>{});mix.gain.value=level*master
     }catch{muted=true}
   }
   function scene(c){const next=!c?-1:c===2||c===18||c===33?9:[3,7,12,16,23,26,33,39,48].findIndex(l=>c<=l);

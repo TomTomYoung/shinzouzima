@@ -38,31 +38,36 @@ const Reading=(()=>{
   function split(text,fits){
     const starts=[0];
     let start=0;
-    while(!fits(text.slice(start))){
+    while(!fits(text.slice(start),start)){
       const rest=text.slice(start);
       let lo=0,hi=rest.length;
       while(hi-lo>1){
         const n=(lo+hi)>>1;
-        if(fits(rest.slice(0,n)))lo=n;else hi=n
+        if(fits(rest.slice(0,n),start))lo=n;else hi=n
       }
       if(!lo)break; // No usable size during a hidden layout. Reflow when visible.
       let n=boundary(rest,lo);
-      while(n>1&&!fits(rest.slice(0,n)))n--;
+      while(n>1&&!fits(rest.slice(0,n),start))n--;
       start+=n;
       starts.push(start)
     }
     return starts
   }
-  function layout(text,copy,offset){
+  function layout(text,copy,offset,format){
     const body=copy?.firstElementChild||copy;
-    const starts=copy?.clientHeight?split(text,chunk=>{
-      body.textContent=chunk;
+    const show=(t,at)=>{
+      if(!body)return;
+      if(format&&copy.firstElementChild)body.innerHTML=format(t,at);
+      else body.textContent=t
+    };
+    const starts=copy?.clientHeight?split(text,(chunk,at)=>{
+      show(chunk,at);
       return copy.scrollHeight<=copy.clientHeight&&copy.scrollWidth<=copy.clientWidth
     }):[0];
     let i=starts.length-1;
     while(i>0&&starts[i]>offset)i--;
     const start=starts[i],end=starts[i+1]??text.length;
-    if(body)body.textContent=text.slice(start,end);
+    show(text.slice(start,end),start);
     return {start,end,previous:starts[i-1],next:starts[i+1]}
   }
   return {split,layout}
