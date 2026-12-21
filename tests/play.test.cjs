@@ -180,8 +180,12 @@ test('all chapters reached by advancing from the opening to the end, then all 26
      n++;step('next');assert.equal(state().active,n);
      const who=vm.runInContext('SCENES['+n+']',env);
      const labs=vm.runInContext('Lab.size('+n+')',env);
-     step('lab');for(let j=0;j<labs;j++){step('seek:'+j);if(!button(/^endpanel$/)){for(let t=0;t<41;t++)tick();step('lab')}}
-     step('endpanel');
+     if(labs){
+       step('lab');for(let j=0;j<labs;j++){step('seek:'+j);if(!button(/^endpanel$/)){for(let t=0;t<41;t++)tick();step('lab')}}
+       step('endpanel')
+     }else{
+       assert.equal(n,1);assert.equal(button(/^lab$/),undefined)
+     }
      for(let i=0;i<who.spots.length;i++){
        choose('object:'+i);step('endpanel');seen++;
      }
@@ -335,4 +339,51 @@ test('fast forward displays the first fragment before stopping at a split entran
   assert.ok(pages[pos].text.startsWith(copy.textContent));
   for(let j=0;j<32&&!state().active;j++)tick(105);
   assert.equal(state().active,3);assert.equal(state().pos,pos)
+});
+
+test('inline names follow the reveal in reading and history, keeping raw offsets and staging anonymous voices',()=>{
+  const {click,text,step,env}=run();
+  const jump=id=>click('jump:'+vm.runInContext('Book.parts',env).get(id),true);
+  jump('1.12');
+  assert.match(text(),/class="speaker">？？？<\/b>「たままろー、どっちがいい？」/);
+  assert.doesNotMatch(text(),/透子|data-cast="toko"/);
+  step('next');
+  assert.match(text(),/内藤透子/);assert.doesNotMatch(text(),/class="speaker"/);
+  jump('1.16');
+  assert.match(text(),/class="speaker">透子<\/b>「残念アタシ用でしたー」/);
+  step('history');
+  assert.match(text(),/？？？<\/b>「たままろー/);
+  assert.match(text(),/透子<\/b>「残念/);
+  step('close');jump('29.60');
+  assert.match(text(),/透子<\/b>「拾うよ」.*さゆ子<\/b>「私が」/);
+  jump('20.33');assert.doesNotMatch(text(),/class="speaker"/);
+});
+test('chapter one illustrations follow the writing and the deck postcard turns over',()=>{
+  const {click,text,step,state,env}=run();
+  const parts=vm.runInContext('Book.parts',env);
+  for(const [p,key] of [[37,null],[38,'postcard'],[39,'postcard'],[40,null],[113,'address'],[114,'notes'],[118,'notes'],[119,null]]){
+    click('jump:'+parts.get('1.'+p),true);
+    assert.equal(text().match(/data-event="(\w+)"/)?.[1]||null,key)
+  }
+  step('menu','shelf','sample:1');
+  assert.doesNotMatch(text(),/遠くを見る|data-action="lab"/);
+  step('object:0');assert.match(text(),/class="vantage hills"/);
+  step('endpanel','object:1');assert.match(text(),/data-event="canopy"/);
+  step('endpanel','object:2');assert.match(text(),/data-event="notes"/);
+  step('flip');assert.ok(state().progress[1].panel.reverse);assert.match(text(),/data-event="address"/);
+  assert.ok(vm.runInContext('Book',env).valid(state()));
+  step('flip','endpanel','person:0');
+  assert.match(text(),/topic-stage/);assert.match(text(),/data-cast="tsukuko"/);
+  assert.doesNotMatch(text(),/data-cast="tamamaro"|talk:0:extra/);
+  step('talk:0:base');assert.match(text(),/玉麻呂<\/b>「お姉ちゃん、切手持ってる？/);
+  step('reply');assert.match(text(),/憑子<\/b>「持ってるけど。/);
+  step('person:0');assert.match(text(),/topic base heard/);assert.match(text(),/talk:0:extra/);
+});
+test('music and effects share the raised master gain and still respect mute',()=>{
+  const {env}=run(),sources=audio(env),sound=vm.runInContext('Sound',env);
+  sound.set(.45);sound.play(sound.cues['1.15'][1]);
+  const mix=sources[0].dest.dest.dest;
+  assert.ok(Math.abs(mix.gain.value-.63)<1e-6);
+  sound.set(0);assert.equal(mix.gain.value,0);
+  sound.play(sound.cues['1.15'][1]);assert.equal(sources.length,1)
 });

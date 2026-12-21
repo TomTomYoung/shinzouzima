@@ -75,7 +75,15 @@ const Book=(()=>{
     });
     return {paragraphs,screens}
   }
-  function upgrade(s){
+  function upgrade(record){
+    const s=migratePosition(record);
+    const deck=s?.progress?.[1];
+    // 旧版で甲板の見回しを開いたまま保存した場合も、調査済みの物は残す。
+    if(s?.format!==3||!deck||(![1,2].includes(deck.act)&&deck.panel?.type!=='lab'))return s;
+    const panel=deck.panel?.type==='lab'?null:deck.panel;
+    return {...s,progress:{...s.progress,1:{...deck,act:0,panel}}}
+  }
+  function migratePosition(s){
     if(!s||![1,2].includes(s.format))return s;
     const old=s.format===1&&s.edition===undefined;
     if(!old&&s.edition!==12)return s;
@@ -123,12 +131,12 @@ const Book=(()=>{
       const z=SCENES[id];
       if(!idx(+id,SCENES.length)||!z||!obj(r)||!Number.isFinite(r.x)||!Number.isFinite(r.y)||
         r.x<47||r.x>464||r.y<124||r.y>237||!idx(r.step,6)||!idx(r.high,6)||
-        !idx(r.act,Lab.size(+id))||!['look','talk','extra','trace'].every(k=>Array.isArray(r[k])&&
+        !idx(r.act,Lab.size(+id)||1)||!['look','talk','extra','trace'].every(k=>Array.isArray(r[k])&&
           r[k].every(i=>idx(i,(k==='look'||k==='trace'?z.spots:z.people).length))))return false;
       const m=r.panel;
       if(m===null)continue;
       if(!obj(m)||!['talk','choices','lab','look'].includes(m.type))return false;
-      if(m.type==='lab')continue;
+      if(m.type==='lab'){if(!Lab.size(+id))return false;continue}
       if(!idx(m.k,(m.type==='look'?z.spots:z.people).length))return false;
       if(m.type==='talk'&&(m.name!==z.people[m.k].name||!['bonus','base','extra'].includes(m.kind)||
         !idx(m.turn,2)||!['a','q','topic'].every(k=>typeof m[k]==='string')))return false;

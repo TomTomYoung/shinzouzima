@@ -13,7 +13,6 @@ function experiment(n,j,flags){
   }).join('');
   let t='';
   switch(n){
-    case 1:t=card(['二つの丘','青い幌','水平線']);break;
     case 2:t=box(134,0,3,85,'#e9a81d')+label(73,49,'陸')+label(416,49,'船')+line(136,46,365,46,mild)+label(135,19,'線');
       for(let i=1;i<=5;i++)t+=dot(135+i*43,46,6,j===2?teal:mild)+label(135+i*43,71,i);
       t+=label(j===1?416:j===2?350:136,34,j===1?'記録':'僕',accent,13);break;
