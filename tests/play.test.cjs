@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const scripts=[...read('index.html').matchAll(/<script src="([^"]+)"/g)].map(m=>m[1].split('?')[0]);
-function run(capacity=0){
+function run(capacity=0,transitions=false){
   let time=0,raf,store={},handlers={},serial=0;
   const pending=new Map();
   function runTimer(){
@@ -18,6 +18,7 @@ function run(capacity=0){
     showModal(){this.open=true},close(){this.open=false},addEventListener(){},querySelectorAll(){return []}
   });
   const nodes=Object.fromEntries(['screen','stage','scenery','targets','modal','mapinfo','notice','memo'].map(k=>[k,element()]));
+  if(transitions)for(const id of ['curtain','chapter-card','chapter-no','chapter-title'])nodes[id]={...element(),hidden:id==='curtain'};
   nodes.world=canvas(512,288);nodes.world.addEventListener=()=>{};
   const players=new Map();
   const copy={clientHeight:capacity,clientWidth:1,scrollWidth:1,get scrollHeight(){return this.textContent.length}};
@@ -386,4 +387,52 @@ test('music and effects share the raised master gain and still respect mute',()=
   assert.ok(Math.abs(mix.gain.value-.63)<1e-6);
   sound.set(0);assert.equal(mix.gain.value,0);
   sound.play(sound.cues['1.15'][1]);assert.equal(sources.length,1)
+});
+
+test('47 chapter changes fade out before committing and show the next chapter exactly once',()=>{
+  const {click,step,tick,nodes,state,env,pending}=run(0,true);
+  const {starts,pages,titles}=vm.runInContext('Book',env);
+  assert.equal(titles.length,49);
+  for(let c=2;c<=48;c++){
+    const pos=starts[c];
+    click('jump:'+(pos-1),true);
+    step('next');
+    if(pages[pos-1].gate){
+      assert.equal(state().active,pages[pos-1].gate);
+      assert.ok(nodes.curtain.hidden);
+      step('advance')
+    }
+    assert.ok(nodes.screen.inert&&!nodes.curtain.hidden);
+    assert.ok(titles[c]);assert.equal(nodes['chapter-title'].textContent,titles[c]);
+    tick(230);assert.ok(nodes.curtain.style.opacity>0&&nodes.curtain.style.opacity<1);
+    assert.equal(state().pos,pos-1);
+    tick(210);assert.equal(state().pos,pos);assert.equal(nodes.curtain.style.opacity,1);
+    tick(600);assert.equal(nodes['chapter-card'].style.opacity,1);
+    tick(1000);assert.equal(nodes['chapter-card'].style.opacity,0);
+    assert.ok(nodes.curtain.style.opacity>0&&nodes.curtain.style.opacity<1);
+    tick(400);assert.ok(nodes.curtain.hidden&&!nodes.screen.inert);
+    assert.equal(state().pos,pos);assert.equal(state().active,0);
+    assert.equal(pending.size,0)
+  }
+});
+test('chapter cards hold auto, stop fast and consume the skip even before the cut',()=>{
+  const {click,step,tick,handlers,nodes,state,env,pending,runTimer}=run(0,true);
+  const pos=vm.runInContext('Book.starts[2]',env);
+  click('jump:'+(pos-1),true);
+  step('auto');runTimer();tick(900);
+  assert.equal(state().pos,pos);assert.equal(pending.size,0);
+  handlers.resize();assert.equal(pending.size,0);
+  tick(1500);assert.equal(pending.size,1);runTimer();
+  assert.equal(state().pos,pos+1);
+  step('back','back');tick(120);
+  handlers.keydown({key:'Enter',preventDefault(){}});
+  assert.equal(state().pos,pos-1);assert.ok(nodes.curtain.hidden);
+  step('fast');tick(110);tick(130);
+  click('next',true);tick(4000);
+  assert.equal(state().pos,pos);assert.ok(nodes.curtain.hidden);assert.equal(pending.size,0);
+  step('back');env.document.hidden=true;handlers.visibilitychange();
+  assert.equal(state().pos,pos-1);assert.ok(nodes.curtain.hidden);
+  env.document.hidden=false;handlers.visibilitychange();
+  env.window.matchMedia=()=>({matches:true});step('next');
+  assert.ok(nodes.curtain.hidden);assert.equal(state().pos,pos)
 });

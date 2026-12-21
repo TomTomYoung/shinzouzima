@@ -138,18 +138,19 @@ const Game=(()=>{
     (has?btn('resume','つづきから <small>第'+Book.pages[last.pos].c+'章</small>'+arrow,'go'):'')+
     btn('new','はじめから'+arrow,has?'':'go')+btn('shelf','章から読む'+arrow)+
     '</div><div class="minor">'+btn('load',label('load','読込'),'flat')+btn('help',label('help','遊び方'),'flat')+btn('settings',label('settings','設定'),'flat')+'</div>'+
-    '<small class="edition">ゲーム版 1.9.0　／　原作 第十二版</small></div>'
+    '<small class="edition">ゲーム版 1.10.0　／　原作 第十二版</small></div>'
  }
  const autoLabel=()=>auto?label('pause','停止'):label('play','自動');
  const fastLabel=()=>fast?label('pause','停止'):label('fast','早送り');
  const fastTitle=()=>fast?'早送りを停止':'早送り（Ctrl 長押しでも操作できます）';
+ const sceneDay=f=>f.c===2||f.c===18?'回想':f.c===43&&f.p>=93&&f.p<=95?'後日':Book.weekday(f.c);
  function header(){
    const f=page(),e=zone();
    const tools=nav('notes','notes','手帳')+nav('volume',opts.vol?'sound':'mute',opts.vol?'音あり':'音なし')+nav('menu','menu','メニュー');
    if(e)return '<header class="scene-head"><div class="location">'+icon('compass')+
      '<div><div class="place"><strong>'+(base?'再訪':'探索')+'</strong>'+esc(e.place)+'</div>'+
      '<h2>'+esc(e.title)+'</h2></div></div><div class="bar">'+tools+'</div></header>';
-   const day=f.c===2||f.c===18?'回想':f.c===43&&f.p>=93&&f.p<=95?'後日':Book.weekday(f.c);
+   const day=sceneDay(f);
    const position='<small class="folio" aria-label="第'+f.p+'段落、全'+STORY[f.c].length+'段落">'+
      f.p+' <i>/</i> '+STORY[f.c].length+'</small>';
    const reading=btn('back',label('back','戻る'),'',s.pos===0&&!s.offset)+
@@ -374,24 +375,61 @@ const Game=(()=>{
    }
  }
  function scheduleReading(){
-   if(!auto||s.active||document.hidden)return;
+   if(turn||!auto||s.active||document.hidden)return;
    clearTimeout(timer);
    const f=page();
    const duration=f.fig?7400:Math.max(2200,(1350+(leaf.end-leaf.start)*116)/opts.speed);
    const longCue=f.c===9&&f.p===32&&!leaf.start;
    timer=setTimeout(()=>{if(auto&&!modal.open)forward()},longCue?Math.max(14200,duration):duration)
  }
+ // 章をまたぐ一歩だけを暗転中に行う。読込や履歴、章指定には挟まない。
+ const curtain=el('curtain'),card=el('chapter-card');
+ let turn=null;
+ function stepPage(dir=1,play=true){
+   const next=Book.pages[s.pos+dir];
+   function commit(){
+     if(!Book.step(s,dir)){if(dir>0){save();finish()}return}
+     if(dir<0)s.offset=(page().text?.length||1)-1;
+     if(fast&&s.pos===Book.pages.length-1)pause();
+     render(play);
+     if(fast&&page().gate&&leaf.next===undefined)enter()
+   }
+   if(!next||next.c===page().c){commit();return}
+   if(fast)pause();
+   if(!curtain||opts.still||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){commit();return}
+   clearTimeout(timer);ctrlAt=0;keys.clear();walk=null;
+   turn={start:performance.now(),commit};
+   screen.inert=true;targets.inert=true;
+   el('notice').classList.remove('active');
+   curtain.hidden=false;curtain.style.opacity=card.style.opacity=0;
+   el('chapter-no').textContent='第'+next.c+'章　／　'+sceneDay(next);
+   el('chapter-title').textContent=Book.titles[next.c]
+ }
+ function updateTurn(now,skip=false){
+   if(!turn)return;
+   const t=Math.max(0,now-turn.start);
+   const fade=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+   if(t>=440||skip){
+     const commit=turn.commit;
+     turn.commit=null;
+     if(commit)commit()
+   }
+   if(t>=2380||skip){
+     curtain.hidden=true;screen.inert=false;targets.inert=false;
+     turn=null;lastStep=now;scheduleReading();return
+   }
+   curtain.style.opacity=fade(t/440)*fade((2380-t)/540);
+   card.style.opacity=fade((t-440)/390)*fade((1840-t)/320);
+   card.style.transform='translateY('+(7*(1-fade((t-440)/760)))+'px)'
+ }
  function backward(){
    pause();
    if(s.active){prog().panel?endPanel():leave(false);return}
    if(leaf.previous!==undefined){s.offset=leaf.previous;render();return}
-   if(Book.step(s,-1)){
-     s.offset=(page().text?.length||1)-1;
-     render(true)
-   }
+   stepPage(-1)
  }
  function canFast(){
-   return !cover&&!s.active&&!modal.open&&!document.hidden&&s.pos<Book.pages.length-1
+   return !turn&&!cover&&!s.active&&!modal.open&&!document.hidden&&s.pos<Book.pages.length-1
  }
  function beginFast(mode){
    if(!canFast())return;
@@ -401,14 +439,11 @@ const Game=(()=>{
  function fastStep(ts){
    if(!canFast()){pause();return}
    fastAt=ts+fastInterval;
-   const chapter=page().c;
-   // 1回に1画面だけ進める。分割した場合は最後の画面で探索へ。
-   if(leaf.next!==undefined)s.offset=leaf.next;
-   else if(page().gate){enter();return}
-   else Book.step(s);
-   if(page().c!==chapter||s.pos===Book.pages.length-1)pause();
-   render();
-   if(page().gate&&leaf.next===undefined)enter()
+   if(leaf.next!==undefined){
+     s.offset=leaf.next;render();
+     if(page().gate&&leaf.next===undefined)enter()
+   }else if(page().gate)enter();
+   else stepPage(1,false)
  }
  function forward(){
    const now=performance.now();
@@ -417,7 +452,7 @@ const Game=(()=>{
    if(leaf.next!==undefined){s.offset=leaf.next;render();return}
    // 本文や図は最後まで表示し、手動でも自動でも次の送りで必ず探索へ。
    if(page().gate){enter();return}
-   if(Book.step(s))render(true);else{save();finish()}
+   stepPage()
  }
  function finish(){
    Sound.stop();
@@ -429,10 +464,10 @@ const Game=(()=>{
  function leave(move){
    pause();Sound.stop();
    if(base){s=base;base=null;render();return}
-   prog().panel=null;s.active=0;
-   if(move){lastStep=performance.now();Book.step(s)}
-   else s.offset=(page().text?.length||1)-1;
-   render(move)
+   prog().panel=null;
+   if(move){lastStep=performance.now();stepPage();return}
+   s.active=0;s.offset=(page().text?.length||1)-1;
+   render()
  }
  function endPanel(){prog().panel=null;Sound.stop();render()}
  function inspect(person,k){
@@ -673,6 +708,7 @@ const Game=(()=>{
    }
  }
  function loop(ts){
+   if(turn)updateTurn(ts);
    if(ctrlAt&&ts>=ctrlAt){ctrlAt=0;beginFast('key')}
    if(fast&&!pressing&&ts>=fastAt)fastStep(ts);
    if(ts-previousTick>=32&&!document.hidden){
@@ -685,7 +721,7 @@ const Game=(()=>{
    requestAnimationFrame(loop)
  }
  world.addEventListener('click',e=>{
-   if(cover||!isMap()||prog().panel)return;
+   if(turn||cover||!isMap()||prog().panel)return;
    const rect=world.getBoundingClientRect();
    const u=(e.clientX-rect.left)*512/rect.width,v=(e.clientY-rect.top)*288/rect.height;
    const k=Art.characterAt(s.active,u,v,prog().x,512*rect.height/(288*rect.width));
@@ -699,9 +735,17 @@ const Game=(()=>{
  document.addEventListener('pointerup',releasePointer);
  document.addEventListener('pointercancel',releasePointer);
  document.addEventListener('click',event=>{
+   if(turn){updateTurn(performance.now(),true);return}
    const target=event.target.closest('[data-action]');if(target&&!target.disabled)act(target.dataset.action)
  });
  document.addEventListener('keydown',e=>{
+   if(turn){
+     if(['Enter',' ','ArrowRight','ArrowLeft','Escape'].includes(e.key)){
+       e.preventDefault();
+       if(!e.repeat)updateTurn(performance.now(),true)
+     }
+     return
+   }
    if(e.key==='Control'){
      if(!e.repeat&&!e.isComposing&&!e.altKey&&!e.metaKey&&!e.shiftKey&&!fast&&canFast())ctrlAt=performance.now()+300;
      return
@@ -742,8 +786,8 @@ const Game=(()=>{
  window.addEventListener('resize',reflow);
  document.fonts?.addEventListener('loadingdone',reflow);
  window.addEventListener('blur',()=>{pressing=false;ctrlAt=0;if(fast)pause();keys.clear();save()});
- window.addEventListener('pagehide',save);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();save();Sound.stop()}else render()});
+ window.addEventListener('pagehide',()=>{updateTurn(performance.now(),true);save()});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();updateTurn(performance.now(),true);save();Sound.stop()}else render()});
  modal.addEventListener('cancel',e=>{e.preventDefault();act('close')});
  modal.addEventListener('input',e=>{
    const {id,value,checked}=e.target;
@@ -759,7 +803,7 @@ const Game=(()=>{
      const state=Book.upgrade(JSON.parse(await file.text()));
      if(!Book.valid(state))throw Error();
      backup();dismiss();start(state)
-   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0〜1.9で書き出したJSONを選んでください。')}
+   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0〜1.10で書き出したJSONを選んでください。')}
  });
  // 初回表示と演出停止時にも、読み込みが終わったシートを反映する。
  for(const key of ['steps','island','shore']){
