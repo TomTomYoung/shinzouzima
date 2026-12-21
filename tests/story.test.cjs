@@ -312,7 +312,9 @@ test('all 48 chapters label dialogue at quotation boundaries, excluding quoted g
      }
    }
  }
- assert.equal(count,2095);
+ assert.equal(count,2096);
+ assert.equal(cues(18,23)[0][1],'さゆ子');
+ assert.equal(cues(25,43)[0][1],'ユマ');
  assert.equal(cues(1,52).length,0);
  assert.equal(cues(48,87)[0][1],'玉麻呂とさゆ子');
 });
@@ -338,4 +340,17 @@ test('every later inspection has a view and never references a future plate',()=
    }
  }
  assert.equal(count,91)
+});
+
+test('revised paragraphs restart once for old readers without moving their notes or later progress',()=>{
+  const pos=Book.parts.get('2.4'),legacy=Book.fresh(pos);
+  delete legacy.revision;
+  legacy.offset=126;legacy.best=starts[44];
+  legacy.notes.push({at:pos,body:'玄関',kind:'僕の仮説',key:'k',title:'手紙'});
+  const s=Book.upgrade(legacy);
+  assert.ok(Book.valid(s));assert.equal(s.offset,0);assert.equal(s.pos,pos);
+  assert.equal(s.notes[0].at,pos);assert.equal(s.best,legacy.best);assert.equal(legacy.offset,126);
+  s.offset=10;assert.equal(Book.upgrade(s).offset,10);
+  assert.equal(Book.upgrade({...legacy,pos:Book.parts.get('2.1'),offset:3}).offset,3);
+  assert.ok(!Book.valid(Book.upgrade({...legacy,offset:10000})));
 });
