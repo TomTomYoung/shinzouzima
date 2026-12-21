@@ -49,7 +49,7 @@ const Game=(()=>{
  let memory={},unavailable=false;
  function get(k){
    if(unavailable&&Object.hasOwn(memory,k))return memory[k];
-   try{return JSON.parse(localStorage.getItem(PREFIX+k))||memory[k]}catch{return memory[k]}
+   try{return Book.upgrade(JSON.parse(localStorage.getItem(PREFIX+k))||memory[k])}catch{return memory[k]}
  }
  function put(k,v){
    const text=JSON.stringify(v);
@@ -133,7 +133,7 @@ const Game=(()=>{
     (has?btn('resume','つづきから <small>第'+Book.pages[last.pos].c+'章</small>'+arrow,'go'):'')+
     btn('new','はじめから'+arrow,has?'':'go')+btn('shelf','章から読む'+arrow)+
     '</div><div class="minor">'+btn('load',label('load','読込'),'flat')+btn('help',label('help','遊び方'),'flat')+btn('settings',label('settings','設定'),'flat')+'</div>'+
-    '<small class="edition">ゲーム版 1.7.0　／　原作 第十一版</small></div>'
+    '<small class="edition">ゲーム版 1.8.0　／　原作 第十二版</small></div>'
  }
  const autoLabel=()=>auto?label('pause','停止'):label('play','自動');
  const fastLabel=()=>fast?label('pause','停止'):label('fast','早送り');
@@ -176,7 +176,7 @@ const Game=(()=>{
  function itemIcon(name){
    for(const [re,id] of [
      [/丘|島|浜|波打ち際/,'hills'],[/幌/,'shade'],[/水|蛇口/,'water'],[/時計|時刻/,'clock'],
-     [/写真|静止画|映像|見取り|図|試用画面/,'photo'],[/切符|券|札|印紙/,'ticket'],
+     [/写真|絵葉書|静止画|映像|見取り|図|試用画面/,'photo'],[/切符|券|札|印紙/,'ticket'],
      [/扉|戸|窓|階段|上がり口|敷居/,'door'],[/靴|足跡|足台/,'shoe'],[/膳|椀|茶碗|芋|朝食/,'bowl'],
      [/紙|手帳|ノート|注文票|文|封筒|筆跡|書き付け|丸を付けた/,'sheet'],
      [/箱|台車|荷物|荷台|猫の家|台秤/,'box'],[/音|警笛|受話器/,'ear']
@@ -456,14 +456,14 @@ const Game=(()=>{
  }
  function settings(){
    dialog('設定','<label class="control">文字の大きさ<input id="scale" type="range" min="0.85" max="1.5" step="0.05" value="'+opts.scale+'"></label>'+
-    '<p id="preview" style="font:calc(19px * var(--size))/1.7 var(--serif)">船が傾くと、空と海とがそろって僕の右の耳へ流れ込んできた。</p>'+
+    '<p id="preview" style="font:calc(19px * var(--size))/1.7 var(--serif)">船がゆらりと傾くと、空と海とがそろって僕の右耳へと流れ込んできた。</p>'+
     '<label class="control">音量<input id="vol" type="range" min="0" max="1" step="0.05" value="'+opts.vol+'"></label>'+
     '<label class="control">自動送りの速さ<input id="speed" type="range" min="0.5" max="2" step="0.25" value="'+opts.speed+'"></label>'+
     '<label class="control">揺れや移動の演出を抑える<input type="checkbox" id="still" '+(opts.still?'checked':'')+'></label>'+
     '<p class="prompt">「履歴」で効果音を聞き直せます。消音中は選んだ音だけが鳴ります。</p>'+btn('close','決定','go'))
  }
  function help(){
-   dialog('遊び方','<h3>物語を読む</h3><p>本文か右下の矢印を押します。Enter、空白、右矢印でも進みます。左矢印で戻り、H で履歴、N で手帳、Esc でメニュー。図を押すと拡大できます。</p><h3>早送り</h3><p>上の「早送り」を押すか、Ctrl キーを押し続けます。「停止」か本文を押すと止まります。Ctrl キーの場合は指を離してください。探索に入ると早送りが止まります。次の章の冒頭と最後の画面でも止まります。</p><h3>音を聞く</h3><p>「履歴」を開き、本文の下にある波形を押すと、その場面の音だけが鳴ります。「音の履歴」では、ここまでの効果音を聞き比べたり、音の順序を文字で確かめたりできます。</p><h3>探索</h3><p>物語の途中で、全26回の探索に入ります。自動送りもここで止まります。「話す」で人物を、「調べる」で気になる物を選びます。チェックは一度選んだ印です。新しい話題が出た人には金色の点が付きます。</p><p>「探索を終える」で次の本文に進みます。すべてを調べる必要はありません。あとからメニューの「探索を振り返る」で再訪できます。</p><h3>島を歩く</h3><p>人、印、地面を押すか、矢印または WASD で移動。近づいて決定すると話したり調べたりできます。画面下の一覧か「近くのもの」からも選べます。写真の照合や見回しでは、見たい物の名前を直接選んでください。</p><h3>話題</h3><p>調べた物を覚えておいて、同じ人にもう一度話しかけてみてください。順番で返事が変わることがあります。記録は端末のブラウザに自動保存します。</p><h3>心臓島の殺人</h3><p>小説第11版に基づくゲーム版。殺人や死に関する描写があります。</p>')
+   dialog('遊び方','<h3>物語を読む</h3><p>本文か右下の矢印を押します。Enter、空白、右矢印でも進みます。左矢印で戻り、H で履歴、N で手帳、Esc でメニュー。図を押すと拡大できます。</p><h3>早送り</h3><p>上の「早送り」を押すか、Ctrl キーを押し続けます。「停止」か本文を押すと止まります。Ctrl キーの場合は指を離してください。探索に入ると早送りが止まります。次の章の冒頭と最後の画面でも止まります。</p><h3>音を聞く</h3><p>「履歴」を開き、本文の下にある波形を押すと、その場面の音だけが鳴ります。「音の履歴」では、ここまでの効果音を聞き比べたり、音の順序を文字で確かめたりできます。</p><h3>探索</h3><p>物語の途中で、全26回の探索に入ります。自動送りもここで止まります。「話す」で人物を、「調べる」で気になる物を選びます。チェックは一度選んだ印です。新しい話題が出た人には金色の点が付きます。</p><p>「探索を終える」で次の本文に進みます。すべてを調べる必要はありません。あとからメニューの「探索を振り返る」で再訪できます。</p><h3>島を歩く</h3><p>人、印、地面を押すか、矢印または WASD で移動。近づいて決定すると話したり調べたりできます。画面下の一覧か「近くのもの」からも選べます。写真の照合や見回しでは、見たい物の名前を直接選んでください。</p><h3>話題</h3><p>調べた物を覚えておいて、同じ人にもう一度話しかけてみてください。順番で返事が変わることがあります。記録は端末のブラウザに自動保存します。</p><h3>心臓島の殺人</h3><p>小説第12版に基づくゲーム版。殺人や死に関する描写があります。</p>')
  }
  function backup(){if(valid())put('before',get('auto'))}
  function vol(v){
@@ -649,10 +649,10 @@ const Game=(()=>{
    if(e.target.id!=='import')return;
    try{
      let file=e.target.files[0];if(!file||file.size>3000000)throw Error();
-     const state=JSON.parse(await file.text());
+     const state=Book.upgrade(JSON.parse(await file.text()));
      if(!Book.valid(state))throw Error();
      backup();dismiss();start(state)
-   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0〜1.7で書き出したJSONを選んでください。')}
+   }catch{dialog('読込','この記録は開けませんでした。ゲーム版1.0〜1.8で書き出したJSONを選んでください。')}
  });
  // 初回表示と演出停止時にも、読み込みが終わったシートを反映する。
  for(const key of ['steps','island','shore']){

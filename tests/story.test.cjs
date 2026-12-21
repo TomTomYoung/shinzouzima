@@ -17,7 +17,7 @@ function play(i){
   return s
 }
 function round(s){const copy=JSON.parse(JSON.stringify(s));assert.ok(Book.valid(copy));return copy}
-test('4,440 paragraphs survive page breaks with every punctuation mark in order',()=>{
+test('4,485 paragraphs survive page breaks with every punctuation mark in order',()=>{
   let c=0,p=0,built=[],s=Book.fresh(),anchors=0;
   do{
     const f=pages[s.pos];c=f.c;
@@ -28,10 +28,46 @@ test('4,440 paragraphs survive page breaks with every punctuation mark in order'
     if(f.gate)anchors++;
     assert.ok(Book.stageOf(f)>0&&Book.stageOf(f)<=51)
   }while(Book.step(s));
-  assert.equal(c,48);assert.equal(STORY.length,49);assert.equal(p,4440);assert.equal(anchors,26);
+  assert.equal(c,48);assert.equal(STORY.length,49);assert.equal(p,4485);assert.equal(anchors,26);
   assert.deepEqual(built,Array.from(STORY.slice(1).flat()));assert.ok(s.ended);
   assert.equal(built.at(-1),'心臓島の殺人　了');
   assert.ok(pages[starts[0]]===undefined);assert.ok(Book.valid(s));
+});
+test('edition 12 opens in the Pacific and reaches the deck before the first message',()=>{
+  assert.equal(STORY[1].length,165);
+  assert.equal(STORY[1][2],'見渡す限りの太平洋。最後は海と、おんなじ色。');
+  assert.equal(pages[gates[1]-1].text,'心臓島。');
+  assert.equal(pages[gates[1]].fig.key,'G01');
+  assert.match(pages[gates[1]+1].text,/透子のスマホにアンテナ/);
+  assert.equal(pages[starts[2]-1].text,'桐島さゆ子さんが、僕を見つけた。');
+});
+test('edition 11 positions and bookmarks migrate once, retaining active explorations',()=>{
+  const old=play(1);
+  Book.speak(old,0);
+  delete old.edition;
+  old.pos=119;old.best=128;old.seen={119:true,128:true};
+  old.notes=[{at:119,kind:'見た',title:'青い幌',body:'手すり',key:'look1.1'}];
+  const migrated=Book.upgrade(old);
+  assert.ok(Book.valid(migrated));assert.equal(migrated.active,1);
+  assert.equal(migrated.pos,gates[1]);assert.equal(migrated.best,starts[2]);
+  assert.equal(migrated.progress[1].panel,null);assert.equal(old.progress[1].panel.type,'talk');
+  assert.equal(migrated.notes[0].at,gates[1]);assert.ok(migrated.seen[gates[1]]&&migrated.seen[starts[2]]);
+  assert.equal(Book.upgrade(migrated),migrated);
+  const legacy=Book.fresh();delete legacy.edition;
+  let last=-1;
+  for(let i=0;i<4772;i++){
+    const s=Book.upgrade({...legacy,pos:i,best:i});
+    assert.ok(Book.valid(s));assert.ok(s.pos>=last);
+    if(i>=128)assert.equal(s.pos,starts[2]+i-128);
+    last=s.pos
+  }
+  assert.equal(last,pages.length-1);
+  assert.ok(!Book.valid(Book.upgrade({...legacy,pos:4772,best:4772})));
+  for(let i=2;i<gates.length;i++){
+    const prior=play(i);delete prior.edition;prior.pos=prior.best=gates[i]-starts[2]+128;
+    const moved=Book.upgrade(prior);
+    assert.ok(Book.valid(moved));assert.equal(moved.pos,gates[i]);assert.equal(moved.active,i)
+  }
 });
 test('54 in-story figures and seven epilogue figures, no unsafe image links',()=>{
   assert.equal(FIGURES.length,61);assert.equal(new Set(FIGURES.map(f=>f.key)).size,61);
