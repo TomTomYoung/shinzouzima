@@ -40,7 +40,7 @@ const Book=(()=>{
   }
   // 最初の景に続けて、切り替わる段落と次の景を順に置く。0 は表紙。
   const bg=[
-    [],[1,137,40],[2,31,3,44,4],[5,7,6,10,5,53,7,88,5],[8,104,9],
+    [],[1,143,40],[2,31,3,44,4],[5,7,6,10,5,53,7,88,5],[8,104,9],
     [10],[12,8,11,109,12],[13,38,15,52,13],[13],[14],[16],
     [13,88,17],[46,33,18,37,19],[39,10,19,32,13,72,5],[20],
     [51,4,21,15,22,73,8,83,9],[15,22,11,57,15],[14,16,18,39,23],
@@ -57,10 +57,15 @@ const Book=(()=>{
     return image
   };
   const positions=[null,40,5,7,8,10,11,13,13,16,17,20,9,11,23,24,27,28,47,41,41,41,41,33,35,37,43];
-  function fresh(pos=0){return {format:2,edition:12,pos,offset:0,best:pos,active:0,progress:{},notes:[],flags:{},seen:{},ended:false}}
+  function fresh(pos=0){return {format:3,edition:12,pos,offset:0,best:pos,active:0,progress:{},notes:[],flags:{},seen:{},ended:false}}
   function oldPositions(){
-    const screens=[];
+    // 1.8.1 は段落単位、1.8.0 は長文を分割した画面単位で保存していた。
+    // 改段前の冒頭とコーラの場面はそれぞれ旧版の一画面に収まる。
+    const added=new Set([2,16,17,66,140,141]);
+    const paragraphs=[],screens=[];
     pages.forEach((f,pos)=>{
+      if(f.c===1&&!f.fig&&added.has(f.p))return;
+      paragraphs.push(pos);
       if(f.fig){screens.push({pos,offset:0});return}
       let offset=0;
       for(const text of oldScreens(f.text)){
@@ -68,25 +73,36 @@ const Book=(()=>{
         offset+=text.length
       }
     });
-    return screens
+    return {paragraphs,screens}
   }
-  // 1.0〜1.7 は改稿前の第1章。図01以後は1.8.0と同じ段落へ対応させる。
   function upgrade(s){
-    if(!s||s.format!==1||(s.edition!==undefined&&s.edition!==12))return s;
+    if(!s||![1,2].includes(s.format))return s;
+    const old=s.format===1&&s.edition===undefined;
+    if(!old&&s.edition!==12)return s;
     legacy??=oldPositions();
-    const old=s.edition===undefined;
-    const v17Start=128,v18Start=169; // 第2章の先頭（旧画面番号）
+    const {paragraphs,screens}=legacy;
+    // 第11版の第1章だけは対応する旧第12版の場面から再開する。
+    const v17Start=128,v18Start=169;
     const marks=[[127,159],[124,144],[120,143],[117,142],[116,141],[115,140],[114,139],[113,138],[112,137],
       [110,121],[49,49],[19,34],[14,21],[12,17],[9,14],[6,11],[2,4],[1,2],[0,1]];
-    function locate(i){
+    function locate(i,offset=0){
       if(!Number.isInteger(i)||i<0)return {};
-      if(!old)return legacy[i]||{};
-      if(i>=v17Start)return legacy[i-v17Start+v18Start]||{};
+      if(s.format===2){
+        if(i===0&&offset>=STORY[1][0].length)
+          return {pos:parts.get('1.2'),offset:offset-STORY[1][0].length};
+        // 旧14段落の後半は新しい台詞から読み直す。
+        if(i===13&&offset>=STORY[1][14].length)return {pos:parts.get('1.16'),offset:0};
+        return {pos:paragraphs[i],offset}
+      }
+      if(!old)return screens[i]||{};
+      if(i>=v17Start)return screens[i-v17Start+v18Start]||{};
       if(i===119)return {pos:gates[1],offset:0};
-      return {pos:parts.get('1.'+marks.find(([k])=>k<=i)[1]),offset:0}
+      const p=marks.find(([k])=>k<=i)[1];
+      return {pos:paragraphs[p-1],offset:0}
     }
-    const {pos,offset}=locate(s.pos);
-    const out={...s,format:2,edition:12,pos,offset,best:locate(s.best).pos};
+    const {pos,offset}=locate(s.pos,s.offset);
+    const best=s.pos===s.best?pos:locate(s.best).pos;
+    const out={...s,format:3,edition:12,pos,offset,best};
     if(old&&s.progress?.[1]?.panel?.type==='talk')
       out.progress={...s.progress,1:{...s.progress[1],panel:null}};
     if(Array.isArray(s.notes))out.notes=s.notes.map(n=>n&&({...n,at:locate(n.at).pos}));
@@ -97,7 +113,7 @@ const Book=(()=>{
   function valid(s){
     const obj=x=>typeof x==='object'&&x!==null&&!Array.isArray(x);
     const idx=(i,n)=>Number.isInteger(i)&&i>=0&&i<n;
-    if(!obj(s)||s.format!==2||s.edition!==12||!idx(s.pos,pages.length)||!idx(s.best,pages.length)||s.best<s.pos||
+    if(!obj(s)||s.format!==3||s.edition!==12||!idx(s.pos,pages.length)||!idx(s.best,pages.length)||s.best<s.pos||
       !idx(s.offset,pages[s.pos].text?.length||1)||
       !idx(s.active,SCENES.length)||typeof s.ended!=='boolean'||!obj(s.progress)||!obj(s.flags)||!obj(s.seen)||
       !Array.isArray(s.notes)||!s.notes.every(x=>obj(x)&&idx(x.at,pages.length)&&

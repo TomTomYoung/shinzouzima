@@ -23,7 +23,7 @@ test('ADV portrait cues are in bounds, non-overlapping and skip diagrams and una
       }
     }
   }
-  for(let p=1;p<=10;p++)assert.equal(Cast.story({c:1,p}).length,0);
+  for(let p=1;p<=11;p++)assert.equal(Cast.story({c:1,p}).length,0);
   for(const [c,p] of [[7,39],[15,4],[23,6],[31,1],[43,94],[48,75]])assert.equal(Cast.story({c,p}).length,0);
   assert.deepEqual(Array.from(Cast.story({c:6,p:25})),['yukinari']);
   assert.deepEqual([...seen].sort(),fs.readdirSync(path.join(root,'art/cast')).map(f=>f.replace('.webp','')).sort());
