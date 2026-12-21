@@ -38,7 +38,7 @@ const Book=(()=>{
   }
   // 最初の景に続けて、切り替わる段落と次の景を順に置く。0 は表紙。
   const bg=[
-    [],[1,110,40],[2,31,3,44,4],[5,7,6,10,5,53,7,88,5],[8,104,9],
+    [],[1,137,40],[2,31,3,44,4],[5,7,6,10,5,53,7,88,5],[8,104,9],
     [10],[12,8,11,109,12],[13,38,15,52,13],[13],[14],[16],
     [13,88,17],[46,33,18,37,19],[39,10,19,32,13,72,5],[20],
     [51,4,21,15,22,73,8,83,9],[15,22,11,57,15],[14,16,18,39,23],
@@ -55,11 +55,33 @@ const Book=(()=>{
     return image
   };
   const positions=[null,40,5,7,8,10,11,13,13,16,17,20,9,11,23,24,27,28,47,41,41,41,41,33,35,37,43];
-  function fresh(pos=0){return {format:1,pos,best:pos,active:0,progress:{},notes:[],flags:{},seen:{},ended:false}}
+  function fresh(pos=0){return {format:1,edition:12,pos,best:pos,active:0,progress:{},notes:[],flags:{},seen:{},ended:false}}
+  // 1.0〜1.7 の保存位置は図と長文の分割を含む通し画面番号。
+  // 第1章の途中は対応する場面の先頭へ。図01・探索と第2章以降は同じ画面を保つ。
+  function upgrade(s){
+    if(!s||s.format!==1||s.edition!==undefined)return s;
+    const oldStart=128, oldGate=119;
+    const marks=[[117,142],[116,141],[115,140],[114,139],[113,138],[112,137],[110,121],[49,49],[19,34],[14,21],[12,17],[9,14],[6,11],[2,4],[1,2],[0,1]];
+    const at=i=>{
+      if(!Number.isInteger(i)||i<0)return i;
+      if(i>=oldStart)return starts[2]+i-oldStart;
+      if(i===oldGate)return gates[1];
+      if(i>oldGate)return parts.get('1.'+(i<124?143:i<127?144:159));
+      return parts.get('1.'+marks.find(([k])=>k<=i)[1])
+    };
+    const out={...s,edition:12,pos:at(s.pos),best:at(s.best)};
+    // 甲板の会話内容が変わったため、旧版の台詞の途中なら人物を選び直せる状態にする。
+    if(s.progress?.[1]?.panel?.type==='talk')
+      out.progress={...s.progress,1:{...s.progress[1],panel:null}};
+    if(Array.isArray(s.notes))out.notes=s.notes.map(n=>n&&({...n,at:at(n.at)}));
+    if(s.seen&&typeof s.seen==='object'&&!Array.isArray(s.seen))
+      out.seen=Object.fromEntries(Object.entries(s.seen).map(([k,v])=>[at(+k),v]));
+    return out
+  }
   function valid(s){
     const obj=x=>typeof x==='object'&&x!==null&&!Array.isArray(x);
     const idx=(i,n)=>Number.isInteger(i)&&i>=0&&i<n;
-    if(!obj(s)||s.format!==1||!idx(s.pos,pages.length)||!idx(s.best,pages.length)||s.best<s.pos||
+    if(!obj(s)||s.format!==1||s.edition!==12||!idx(s.pos,pages.length)||!idx(s.best,pages.length)||s.best<s.pos||
       !idx(s.active,SCENES.length)||typeof s.ended!=='boolean'||!obj(s.progress)||!obj(s.flags)||!obj(s.seen)||
       !Array.isArray(s.notes)||!s.notes.every(x=>obj(x)&&idx(x.at,pages.length)&&
         ['body','kind','title','key'].every(k=>typeof x[k]==='string')))return false;
@@ -185,6 +207,6 @@ const Book=(()=>{
     if(n===21&&s.flags[7])a.push('ユマさんとつけた傷の高さで便箋を折る。取っ手の下は、やっぱり見えない。');
     return a
   }
-  return {pages,starts,parts,gates,pdf,weekday,stageOf,positions,fresh,valid,enter,step,jump,replay,note,visit,track,extras,special,speak,reply,echo}
+  return {pages,starts,upgrade,parts,gates,pdf,weekday,stageOf,positions,fresh,valid,enter,step,jump,replay,note,visit,track,extras,special,speak,reply,echo}
 })();
 

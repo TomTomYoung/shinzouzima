@@ -116,18 +116,18 @@ test('fast forward is silent, interruptible, and mutually exclusive with auto',(
   step('new','volume','auto','fast');
   assert.match(text(),/data-action="fast"[^>]*class="playing"/);
   assert.doesNotMatch(text(),/class="playing" data-action="auto"/);
-  for(let i=0;i<10;i++)tick(110);
-  assert.equal(state().pos,10);assert.equal(sources.length,0);
-  handlers.pointerdown();tick(600);assert.equal(state().pos,10);
-  handlers.pointerup();step('fast');tick(600);assert.equal(state().pos,10);
-  step('fast');tick(120);step('next');tick(500);assert.equal(state().pos,11);
-  step('fast','history');tick(900);assert.equal(state().pos,11);
-  assert.match(text(),/listen:1\.10/);
-  step('close','fast','auto');tick(150);assert.equal(state().pos,11);
+  for(let i=0;i<14;i++)tick(110);
+  assert.equal(state().pos,14);assert.equal(sources.length,0);
+  handlers.pointerdown();tick(600);assert.equal(state().pos,14);
+  handlers.pointerup();step('fast');tick(600);assert.equal(state().pos,14);
+  step('fast');tick(120);step('next');tick(500);assert.equal(state().pos,15);
+  step('fast','history');tick(900);assert.equal(state().pos,15);
+  assert.match(text(),/listen:1\.14/);
+  step('close','fast','auto');tick(150);assert.equal(state().pos,15);
   assert.match(text(),/class="playing" data-action="auto"/);
-  step('fast');handlers.blur();tick(600);assert.equal(state().pos,11);
+  step('fast');handlers.blur();tick(600);assert.equal(state().pos,15);
   step('fast');env.document.hidden=true;handlers.visibilitychange();
-  env.document.hidden=false;handlers.visibilitychange();tick(600);assert.equal(state().pos,11)
+  env.document.hidden=false;handlers.visibilitychange();tick(600);assert.equal(state().pos,15)
 });
 test('hold Ctrl to advance, release to stop, ignore shortcuts and repeats at an entrance',()=>{
   const {step,tick,state,env,handlers,click}=run();
@@ -220,15 +220,15 @@ function audio(env){
 test('can sound plays only on request while muted, and only from history',()=>{
   const {step,env,state,text,click}=run(),sources=audio(env);
   step('new');
-  for(let i=0;i<8;i++)step('next');
+  for(let i=0;i<12;i++)step('next');
   step('history');assert.doesNotMatch(text(),/listen:|音の履歴/);
   step('close','next');
   const before=state();
-  assert.match(text(),/右の缶/);
+  assert.match(text(),/それを開けて自分で飲み/);
   assert.doesNotMatch(text(),/もう一度|地の文|class="cue"|<footer>|listen:|音を聞く|プシュッ/);
-  click('listen:1.10',true);
+  click('listen:1.14',true);
   assert.equal(sources.length,0);
-  step('history','listen:1.10');
+  step('history','listen:1.14');
   assert.equal(sources.length,1);
   assert.ok(Math.abs(sources[0].end-.21)<1e-6);
   const route=sources[0].dest.dest;
@@ -238,7 +238,7 @@ test('can sound plays only on request while muted, and only from history',()=>{
   assert.match(text(),/プシュッ。缶が開いた。/);
   assert.doesNotMatch(text(),/listen:3\.42|四つ目の音/);
   click('listen:3.42',true);assert.equal(sources.length,1);
-  step('listen:1.10','close');
+  step('listen:1.14','close');
   assert.equal(sources[1].dest.dest.dest,null);
   assert.deepEqual(state(),before);assert.match(text(),/音なし/);
   step('back','next');assert.equal(sources.length,2);
@@ -246,7 +246,7 @@ test('can sound plays only on request while muted, and only from history',()=>{
   assert.doesNotMatch(text(),/聞き直す|listen:/);
   step('history');
   assert.match(text(),/聞き直す/);
-  step('listen:1.10','close','next');assert.equal(sources[3].dest.dest.dest,null)
+  step('listen:1.14','close','next');assert.equal(sources[3].dest.dest.dest,null)
 });
 test('all sounds are available in history without signalling clues during reading',()=>{
   const {env,click,step,text,state}=run(),sources=audio(env);
@@ -283,9 +283,9 @@ test('sound history uses the revisited scene and preview ends before returning t
   click('jump:'+vm.runInContext('Book.parts.get("48.51")',env),true);
   const before=state();
   step('menu','visits','replay:1','menu','history','sounds');
-  assert.match(text(),/listen:1\.10/);
+  assert.match(text(),/listen:1\.14/);
   assert.doesNotMatch(text(),/listen:3\.42|listen:48\.51/);
-  step('listen:1.10','close','leave');assert.equal(sources[0].dest.dest.dest,null);
+  step('listen:1.14','close','leave');assert.equal(sources[0].dest.dest.dest,null);
   assert.deepEqual(state(),before);
   step('history','sounds');assert.match(text(),/listen:48\.51/)
 });
