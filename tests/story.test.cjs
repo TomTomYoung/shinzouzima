@@ -17,7 +17,7 @@ function play(i){
   return s
 }
 function round(s){const copy=JSON.parse(JSON.stringify(s));assert.ok(Book.valid(copy));return copy}
-test('4,485 paragraphs survive page breaks with every punctuation mark in order',()=>{
+test('4,491 paragraphs survive page breaks with every punctuation mark in order',()=>{
   let c=0,p=0,built=[],s=Book.fresh(),anchors=0;
   do{
     const f=pages[s.pos];c=f.c;
@@ -34,14 +34,16 @@ test('4,485 paragraphs survive page breaks with every punctuation mark in order'
     if(f.gate)anchors++;
     assert.ok(Book.stageOf(f)>0&&Book.stageOf(f)<=51)
   }while(Book.step(s));
-  assert.equal(c,48);assert.equal(STORY.length,49);assert.equal(p,4485);assert.equal(anchors,26);
+  assert.equal(c,48);assert.equal(STORY.length,49);assert.equal(p,4491);assert.equal(anchors,26);
   assert.deepEqual(built,Array.from(STORY.slice(1).flat()));assert.ok(s.ended);
   assert.equal(built.at(-1),'心臓島の殺人　了');
   assert.ok(pages[starts[0]]===undefined);assert.ok(Book.valid(s));
 });
 test('edition 12 opens in the Pacific and reaches the deck before the first message',()=>{
-  assert.equal(STORY[1].length,165);
-  assert.equal(STORY[1][2],'見渡す限りの太平洋。最後は海と、おんなじ色。');
+  assert.equal(STORY[1].length,171);
+  assert.match(STORY[1][0],/流れ込んできた。$/);
+  assert.match(STORY[1][1],/^世界がそのまま/);
+  assert.equal(STORY[1][3],'見渡す限りの太平洋。最後は海と、おんなじ色。');
   assert.equal(pages[gates[1]-1].text,'心臓島。');
   assert.equal(pages[gates[1]].fig.key,'G01');
   assert.match(pages[gates[1]+1].text,/透子のスマホにアンテナ/);
@@ -86,8 +88,8 @@ test('edition 11 positions and bookmarks migrate once, retaining active explorat
 test('saved character positions survive the old mid-sentence break and font changes',()=>{
   const prior={...Book.fresh(),format:1,pos:16,best:16};
   delete prior.offset;
-  const s=Book.upgrade(prior),para=STORY[1][15];
-  assert.ok(Book.valid(s));assert.equal(s.pos,Book.parts.get('1.16'));
+  const s=Book.upgrade(prior),para=STORY[1][18];
+  assert.ok(Book.valid(s));assert.equal(s.pos,Book.parts.get('1.19'));
   assert.match(para.slice(s.offset),/^明確なコンプラ違反/);
   const copy={clientWidth:1,scrollWidth:1,clientHeight:104,get scrollHeight(){return this.textContent.length}};
   const a=Reading.layout(para,copy,s.offset);
@@ -103,12 +105,45 @@ test('saved character positions survive the old mid-sentence break and font chan
 });
 test('the unopened cola stays with Toko until the lighthouse puzzle',()=>{
   const a=STORY[1];
-  assert.match(a[13],/自分で飲んだ。左の缶は自分のポケットに。/);
-  assert.match(a[13],/手のひらは僕の額に/);
-  assert.match(a[115],/ポケットからもう一本のコーラ/);
-  assert.match(a[116],/透子の手からそいつをひったくる/);
-  assert.equal(a[118],'「コーラくれって」');
-  assert.match(Sound.cues['1.14'][0],/透子/);assert.match(Sound.cues['1.117'][0],/玉麻呂/)
+  assert.match(a[14],/開けて自分で飲んだ。$/);
+  assert.equal(a[15],'「残念アタシ用でしたー」');
+  assert.equal(a[16],'カンカンを握っていた手のひらはそのまま僕の額に。冷たい。');
+  assert.match(a[17],/カンカン照り/);
+  assert.match(a[119],/ポケットからもう一本のコーラ/);
+  assert.match(a[120],/透子の手からそいつをひったくる/);
+  assert.equal(a[122],'「コーラくれって」');
+  assert.match(Sound.cues['1.15'][0],/透子/);assert.match(Sound.cues['1.121'][0],/玉麻呂/)
+});
+test('the scholar exchange and the unspoken dictionary rebuttal stay in order',()=>{
+  const a=STORY[1];
+  assert.deepEqual(Array.from(a.slice(64,68)),['「あれ？　このへんにおっさんいなかった？」','「おっさん？」','「そう。これ見よがしに怪しい紳士服のおっさん」','「殺した」']);
+  assert.match(a[138],/吐き出せない/);
+  assert.match(a[139],/^辞書は別に、.*条件は一緒.*いやはや。$/);
+  assert.equal(a[140],'愛ゆえに。');
+  assert.match(a[141],/慈愛の精神/);
+  assert.match(a[142],/島に着いていた/);
+});
+test('1.8.1 saves follow revised paragraphs, split openings, illustrations and active scenes',()=>{
+  const old=(pos,offset=0)=>({...Book.fresh(pos),format:2,offset});
+  for(const [from,to] of [[0,1],[1,3],[13,15],[14,18],[61,65],[62,67],[134,139],[135,142],[141,148],[143,149],[165,171]]){
+    const s=Book.upgrade(old(from));
+    assert.ok(Book.valid(s));assert.equal(s.pos,Book.parts.get('1.'+to));assert.equal(s.best,s.pos);
+    assert.equal(Book.upgrade(s),s)
+  }
+  const opening=Book.upgrade(old(0,STORY[1][0].length+2));
+  assert.ok(Book.valid(opening));assert.equal(opening.pos,1);assert.equal(opening.offset,2);
+  const cola=Book.upgrade(old(13,STORY[1][14].length));
+  assert.ok(Book.valid(cola));assert.equal(cola.pos,Book.parts.get('1.16'));assert.equal(cola.offset,0);
+  for(let id=1;id<gates.length;id++){
+    const prior=play(id);
+    prior.format=2;prior.pos=prior.best=gates[id]-6;
+    Book.visit(prior,0);prior.seen={[prior.pos]:true};
+    const s=Book.upgrade(prior);
+    assert.ok(Book.valid(s));assert.equal(s.pos,gates[id]);assert.equal(s.active,id);
+    assert.equal(s.notes[0].at,s.pos);assert.ok(s.seen[s.pos])
+  }
+  const resume=Book.upgrade({...old(166),best:pages.length-7});
+  assert.ok(Book.valid(resume));assert.equal(resume.pos,starts[2]);assert.equal(resume.best,pages.length-1)
 });
 test('54 in-story figures and seven epilogue figures, no unsafe image links',()=>{
   assert.equal(FIGURES.length,61);assert.equal(new Set(FIGURES.map(f=>f.key)).size,61);

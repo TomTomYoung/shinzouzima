@@ -3,7 +3,7 @@ const SCENES = [null,
 {
   "id": 1,
   "c": 1,
-  "p": 142,
+  "p": 148,
   "title": "甲板で一息",
   "time": "土曜・接岸時",
   "kind": "見回す",

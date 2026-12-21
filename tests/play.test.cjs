@@ -124,7 +124,7 @@ test('fast forward is silent, interruptible, and mutually exclusive with auto',(
   handlers.pointerup();step('fast');tick(600);assert.equal(state().pos,14);
   step('fast');tick(120);step('next');tick(500);assert.equal(state().pos,15);
   step('fast','history');tick(900);assert.equal(state().pos,15);
-  assert.match(text(),/listen:1\.14/);
+  assert.match(text(),/listen:1\.15/);
   step('close','fast','auto');tick(150);assert.equal(state().pos,15);
   assert.match(text(),/class="playing" data-action="auto"/);
   step('fast');handlers.blur();tick(600);assert.equal(state().pos,15);
@@ -222,15 +222,15 @@ function audio(env){
 test('can sound plays only on request while muted, and only from history',()=>{
   const {step,env,state,text,click}=run(),sources=audio(env);
   step('new');
-  for(let i=0;i<12;i++)step('next');
+  for(let i=0;i<13;i++)step('next');
   step('history');assert.doesNotMatch(text(),/listen:|音の履歴/);
   step('close','next');
   const before=state();
   assert.match(text(),/それを開けて自分で飲んだ/);
   assert.doesNotMatch(text(),/もう一度|地の文|class="cue"|<footer>|listen:|音を聞く|プシュッ/);
-  click('listen:1.14',true);
+  click('listen:1.15',true);
   assert.equal(sources.length,0);
-  step('history','listen:1.14');
+  step('history','listen:1.15');
   assert.equal(sources.length,1);
   assert.ok(Math.abs(sources[0].end-.21)<1e-6);
   const route=sources[0].dest.dest;
@@ -240,7 +240,7 @@ test('can sound plays only on request while muted, and only from history',()=>{
   assert.match(text(),/プシュッ。透子が右の缶を開けた。/);
   assert.doesNotMatch(text(),/listen:3\.42|四つ目の音/);
   click('listen:3.42',true);assert.equal(sources.length,1);
-  step('listen:1.14','close');
+  step('listen:1.15','close');
   assert.equal(sources[1].dest.dest.dest,null);
   assert.deepEqual(state(),before);assert.match(text(),/音なし/);
   step('back','next');assert.equal(sources.length,2);
@@ -248,7 +248,7 @@ test('can sound plays only on request while muted, and only from history',()=>{
   assert.doesNotMatch(text(),/聞き直す|listen:/);
   step('history');
   assert.match(text(),/聞き直す/);
-  step('listen:1.14','close','next');assert.equal(sources[3].dest.dest.dest,null)
+  step('listen:1.15','close','next');assert.equal(sources[3].dest.dest.dest,null)
 });
 test('all sounds are available in history without signalling clues during reading',()=>{
   const {env,click,step,text,state}=run(),sources=audio(env);
@@ -285,15 +285,15 @@ test('sound history uses the revisited scene and preview ends before returning t
   click('jump:'+vm.runInContext('Book.parts.get("48.51")',env),true);
   const before=state();
   step('menu','visits','replay:1','menu','history','sounds');
-  assert.match(text(),/listen:1\.14/);
+  assert.match(text(),/listen:1\.15/);
   assert.doesNotMatch(text(),/listen:3\.42|listen:48\.51/);
-  step('listen:1.14','close','leave');assert.equal(sources[0].dest.dest.dest,null);
+  step('listen:1.15','close','leave');assert.equal(sources[0].dest.dest.dest,null);
   assert.deepEqual(state(),before);
   step('history','sounds');assert.match(text(),/listen:48\.51/)
 });
 
 test('small windows retain the visible fragment across save, history, reverse and auto',()=>{
-  const {step,state,copy,env,text,runTimer,handlers}=run(34);
+  const {step,state,copy,env,text,runTimer,handlers}=run(18);
   const first=vm.runInContext('STORY[1][0]',env);
   step('new');const a=copy.textContent;assert.ok(a.length<first.length);
   step('history');assert.ok(text().includes(a));assert.ok(!text().includes(first));step('close');
@@ -302,7 +302,7 @@ test('small windows retain the visible fragment across save, history, reverse an
   step('menu','save','store:1');runTimer();step('back');assert.equal(copy.textContent,a);
   step('menu','load','restore:1');assert.equal(copy.textContent,b);
   copy.clientHeight=180;handlers.resize();assert.equal(copy.textContent,first);
-  copy.clientHeight=34;handlers.resize();assert.equal(copy.textContent,b);
+  copy.clientHeight=18;handlers.resize();assert.equal(copy.textContent,b);
   let shown=a+b,last=b;step('auto');
   do{runTimer();if(state().pos===0){last=copy.textContent;shown+=last}}while(!state().pos);
   assert.equal(shown,first);

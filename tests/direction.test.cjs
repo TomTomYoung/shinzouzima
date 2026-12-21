@@ -26,7 +26,7 @@ test('各カットの人物、表情、段落の対応を確認。分割位置�
     for(const [key,i] of Object.entries(moods))check(key,i);
     if(!f.fig)assert.deepEqual(moods,D.story({c:f.c,p:f.p}))
   }
-  assert.equal(D.story({c:1,p:18}).tamamaro,3);
+  assert.equal(D.story({c:1,p:21}).tamamaro,3);
   assert.equal(D.story({c:11,p:140}).yuma_window,3);
   assert.equal(D.story({c:32,p:1}).toko,8);
   assert.equal(D.story({c:48,p:25}).tamamaro,7)
@@ -91,7 +91,7 @@ test('全景、探索の地面、表情シートが単体版にも揃い、切�
 });
 
 test('島影、水上機、星空、病室はそれぞれ本文の切り替わりを待つ',()=>{
-  for(const [c,p,before,after] of [[1,137,1,40],[11,88,13,17],[33,78,45,48],[37,35,36,37],[39,9,38,43],[48,51,41,44]]){
+  for(const [c,p,before,after] of [[1,143,1,40],[11,88,13,17],[33,78,45,48],[37,35,36,37],[39,9,38,43],[48,51,41,44]]){
     assert.equal(Book.stageOf({c,p:p-1}),before);
     assert.equal(Book.stageOf({c,p}),after)
   }

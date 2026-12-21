@@ -134,7 +134,7 @@ const Game=(()=>{
     (has?btn('resume','つづきから <small>第'+Book.pages[last.pos].c+'章</small>'+arrow,'go'):'')+
     btn('new','はじめから'+arrow,has?'':'go')+btn('shelf','章から読む'+arrow)+
     '</div><div class="minor">'+btn('load',label('load','読込'),'flat')+btn('help',label('help','遊び方'),'flat')+btn('settings',label('settings','設定'),'flat')+'</div>'+
-    '<small class="edition">ゲーム版 1.8.1　／　原作 第十二版</small></div>'
+    '<small class="edition">ゲーム版 1.8.2　／　原作 第十二版</small></div>'
  }
  const autoLabel=()=>auto?label('pause','停止'):label('play','自動');
  const fastLabel=()=>fast?label('pause','停止'):label('fast','早送り');
